@@ -33,11 +33,14 @@ const SKILLS = [
 const SK = Object.fromEntries(SKILLS.map((s) => [s.key, s]));
 const cd = { zolt: 0 }; SKILLS.forEach((s) => (cd[s.key] = 0));
 
+/* 설정값 (기기에 저장) */
+const CFG = (() => { const d = { q: 'auto', mute: false, vib: true, sens: 1 }; try { return Object.assign(d, JSON.parse(localStorage.getItem('potmul_cfg') || '{}')); } catch (e) { return d; } })();
+const saveCfg = () => { try { localStorage.setItem('potmul_cfg', JSON.stringify(CFG)); } catch (e) {} };
 /* ---------- 렌더러 · 품질 자동 조절 ---------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1 : 1.25) : 2;   // 갤럭시 탭처럼 큰 화면은 해상도를 낮춰 빠르게
-let pr = Math.min(devicePixelRatio, PR_MAX);
+let pr = Math.min(devicePixelRatio, CFG.q === 'high' ? 2 : CFG.q === 'low' ? .75 : PR_MAX);
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -358,7 +361,7 @@ const sfx = (() => {
   const noise = (dur, f0, f1, vol, q = 1, type = 'lowpass') => { nb = nb || noiseBuf(); const s = AC.createBufferSource(); s.buffer = nb; const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q;
     const g = AC.createGain(), t = AC.currentTime; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     s.connect(f).connect(g).connect(AC.destination); s.start(t); s.stop(t + dur); };
-  const tone = (dur, f0, f1, vol, type = 'sine') => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const tone = (dur, f0, f1, vol, type = 'sine') => { if (CFG.mute) return; const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur); };
   return {
     init() { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} AC && AC.resume && AC.resume(); },
@@ -1103,7 +1106,7 @@ function bossHit(n, pos, kind = 'hole') {
   boss.dmg += n; boss.flash = Math.min(.4, .12 + n * .004); boss.jolt = Math.min(.12, (boss.jolt || 0) + n * .0016);
   burst(pos, 26 + n * .6, 14 + n * .2, 0xff6a30, .6); dmgPop(n, pos, kind === 'cut' ? '#dff4ff' : '#ffd36a'); bossWound(pos, kind, n);
   if (n >= 20) { hitstop = Math.max(hitstop, .05); shake = Math.max(shake, .5); }
-  try { if (navigator.vibrate) navigator.vibrate(n >= 40 ? [30, 20, 50] : n >= 15 ? 35 : 15); } catch (e) {}
+  try { if (CFG.vib && navigator.vibrate) navigator.vibrate(n >= 40 ? [30, 20, 50] : n >= 15 ? 35 : 15); } catch (e) {}
   bossHud(); pres({ boss: { id: boss.id, dmg: Math.round(boss.dmg) } });
   const hp = bossHP(); if (hp <= 0) bossDie(); else if (!boss.form2 && hp <= BOSS_MAX / 2) bossTransform(); else bossBreaks(hp / BOSS_MAX);
 }
@@ -1583,7 +1586,7 @@ canvas.addEventListener('mousedown', (e) => { if (!started) return; if (!isTouch
 addEventListener('mouseup', (e) => { if (e.button === 0) { mouseDraw = false; chargeEnd(); } });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => { if (slashWin && mouseDraw && slashWin.cur && document.pointerLockElement === canvas) { const l = slashWin.cur[slashWin.cur.length - 1]; slashWin.cur.push({ x: clamp(l.x + e.movementX * 1.6, 0, innerWidth), y: clamp(l.y + e.movementY * 1.6, 0, innerHeight) }); return; }
-  if (document.pointerLockElement === canvas) { const sn = scope ? .3 : 1; P.yaw -= e.movementX * .0022 * sn; P.pitch = clamp(P.pitch - e.movementY * .0022 * sn, -1.3, 1.2); } });
+  if (document.pointerLockElement === canvas) { const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= e.movementX * .0022 * sn; P.pitch = clamp(P.pitch - e.movementY * .0022 * sn, -1.3, 1.2); } });
 
 /* ---------- 🪐 중력 (바람을 바꿈): 누르고 있으면 주변 파편·적을 끌어모아 뭉치고, 놓으면 조준점으로 던져요 ---------- */
 let gravHold = null;
@@ -1844,6 +1847,36 @@ function updateStoryHud() { const el = $('goal'); if (!story || story.phase !== 
   const tt = Math.floor(time - (story.t0 || time)); const ts = `⏱ ${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`;
   el.textContent = S.goal === 'rivals' ? `${S.title} — 남은 마법사 ${enemies.length} · ${ts}` : `${S.title} · ${ts}`; }
 
+
+/* ---------- ⚙️ 설정: 친구 초대 · 업데이트 패치 · 그래픽 · 소리 · 진동 · 감도 · 스토리 ---------- */
+let loadedVer = null, newVer = null;
+const onServer = location.hostname.endsWith('github.io') || location.hostname === 'appassets.androidplatform.net' || location.hostname === 'localhost';
+async function fetchVer() { const base = location.hostname === 'appassets.androidplatform.net' ? PUBLIC_URL : './'; const r = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store' }); return (await r.json()).version; }
+async function checkUpdate(manual) {
+  if (!onServer) { if (manual) $('updst').textContent = '이 화면은 claude 링크라 자동으로 최신이에요'; return; }
+  try { const v = await fetchVer(); if (!loadedVer) loadedVer = v; newVer = v !== loadedVer ? v : null; }
+  catch (e) { if (manual) $('updst').textContent = '서버에 연결하지 못했어요 (인터넷 확인)'; return; }
+  $('setb').classList.toggle('dot', !!newVer); $('updgo').style.display = newVer ? 'block' : 'none';
+  $('updst').textContent = newVer ? `🆕 새 패치가 있어요 (${newVer})` : `✅ 최신 버전이에요 (${loadedVer})`;
+}
+function applyQuality() { const t = CFG.q === 'high' ? Math.min(devicePixelRatio, 2) : CFG.q === 'low' ? .75 : Math.min(devicePixelRatio, PR_MAX); pr = t; renderer.setPixelRatio(pr); resize(); bloom.enabled = CFG.q !== 'low'; renderer.shadowMap.enabled = CFG.q !== 'low'; }
+function syncSet() { document.querySelectorAll('#setp [data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === CFG.q));
+  $('setmute').textContent = CFG.mute ? '🔇 소리 꺼짐' : '🔊 소리 켜짐'; $('setvib').textContent = CFG.vib ? '📳 진동 켜짐' : '📴 진동 꺼짐'; $('setsens').value = CFG.sens; $('sensv').textContent = CFG.sens.toFixed(1); }
+function setupSettings() {
+  $('setb').onclick = (e) => { e.stopPropagation(); $('setp').style.display = 'flex'; syncSet(); checkUpdate(true); };
+  $('setclose').onclick = () => ($('setp').style.display = 'none');
+  $('setinv').onclick = () => { $('setp').style.display = 'none'; $('inv').click(); };
+  $('setapp').onclick = async () => { const u = PUBLIC_URL + 'potmulation.apk'; try { if (navigator.share) await navigator.share({ title: '팟뮤레이션 앱', text: '팟뮤레이션 안드로이드 앱 받기', url: u }); else { await navigator.clipboard.writeText(u); say('📋 앱 링크 복사됨', '#9ff0ff'); } } catch (e) {} };
+  $('updchk').onclick = () => { $('updst').textContent = '확인 중…'; checkUpdate(true); };
+  $('updgo').onclick = () => { $('updst').textContent = '패치 적용 중…'; const q = new URLSearchParams(location.search); q.set('v', newVer || Date.now()); location.search = q.toString(); };
+  document.querySelectorAll('#setp [data-q]').forEach((b) => (b.onclick = () => { CFG.q = b.dataset.q; saveCfg(); applyQuality(); syncSet(); }));
+  $('setmute').onclick = () => { CFG.mute = !CFG.mute; saveCfg(); syncSet(); };
+  $('setvib').onclick = () => { CFG.vib = !CFG.vib; saveCfg(); syncSet(); if (CFG.vib) try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} };
+  $('setsens').oninput = (e) => { CFG.sens = clamp(+e.target.value || 1, .4, 2); saveCfg(); $('sensv').textContent = CFG.sens.toFixed(1); };
+  $('setstory').onclick = () => { if (!confirm('스토리 진행을 처음부터 다시 할까요?')) return; LS.set('pots_story', '0'); $('setp').style.display = 'none'; storyBegin(0); };
+  checkUpdate(false); setInterval(() => checkUpdate(false), 5 * 60 * 1000);   // 5분마다 새 패치 확인
+}
+
 /* ---------- 스킬 버튼 (졸트라크 버튼은 누르고 있으면 기 모으기) ---------- */
 $('sk').innerHTML = SKILLS.filter((s) => !s.hide).map((s, i) => `<button data-k="${s.key}">${s.em}<small>${i + 1} ${s.kr}</small><i></i></button>`).join('') + '<button id="dashb" data-k="dash">💨<small>대시</small></button><button id="zolt" data-k="zolt">졸트라크<br><small style="position:static;font-size:9px">길게=대폭발</small></button>';
 const held = {}, skc = { key: null, t: 0, circ: null, ding: 0 };
@@ -1877,7 +1910,7 @@ document.querySelectorAll('#sk button, #move button').forEach((b) => {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); held[k] = true; lx = e.clientX; ly = e.clientY; try { b.setPointerCapture(e.pointerId); } catch (_) {}
     if (k === 'zolt') chargeStart(); else if (SK[k]) skillChargeStart(k); else if (k !== 'up' && k !== 'down') cast(k); });
   b.addEventListener('pointermove', (e) => { if (!held[k] || (k !== 'zolt' && !SK[k])) return;   // 누른 채 밀어서 조준
-    const sn = scope ? .3 : 1; P.yaw -= (e.clientX - lx) * .007 * sn; P.pitch = clamp(P.pitch - (e.clientY - ly) * .007 * sn, -1.3, 1.2); lx = e.clientX; ly = e.clientY; });
+    const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= (e.clientX - lx) * .007 * sn; P.pitch = clamp(P.pitch - (e.clientY - ly) * .007 * sn, -1.3, 1.2); lx = e.clientX; ly = e.clientY; });
   const up = (e) => { e.preventDefault(); if (!held[k]) return; held[k] = false; if (k === 'zolt') chargeEnd(); else if (SK[k]) skillChargeEnd(); };
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
 });
@@ -1964,7 +1997,7 @@ canvas.addEventListener('touchmove', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === stick.id) { const dx = t.clientX - stick.ox, dy = t.clientY - stick.oy, L = Math.min(50, Math.hypot(dx, dy)) || 1, a = Math.atan2(dy, dx);
       stick.x = Math.cos(a) * L / 50; stick.y = Math.sin(a) * L / 50; knob.style.transform = `translate(${stick.x * 35}px,${stick.y * 35}px)`; }
-    if (t.identifier === look.id) { const sn = scope ? .3 : 1; P.yaw -= (t.clientX - look.x) * .006 * sn; P.pitch = clamp(P.pitch - (t.clientY - look.y) * .006 * sn, -1.3, 1.2); look.x = t.clientX; look.y = t.clientY; }
+    if (t.identifier === look.id) { const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= (t.clientX - look.x) * .006 * sn; P.pitch = clamp(P.pitch - (t.clientY - look.y) * .006 * sn, -1.3, 1.2); look.x = t.clientX; look.y = t.clientY; }
     if (t.identifier === draw.id) { draw.pts.push({ x: t.clientX, y: t.clientY }); if (draw.pts.length > 200) draw.pts.shift(); }
     if (t.identifier === slashDraw.id && slashWin && slashWin.cur) slashWin.cur.push({ x: t.clientX, y: t.clientY });
   }
@@ -2049,7 +2082,7 @@ function tick() {
   const raw = Math.min(clock.getDelta(), .05); let dt = raw;
   // 품질 자동 조절: 2초 평균이 40fps 아래면 해상도를 낮춰요
   fpsAcc += raw; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-    if (fps < 40 && pr > .7) { pr = Math.max(.7, pr - .2); renderer.setPixelRatio(pr); resize(); if (pr <= .9) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
+    if (CFG.q !== 'auto') {} else if (fps < 40 && pr > .7) { pr = Math.max(.7, pr - .2); renderer.setPixelRatio(pr); resize(); if (pr <= .9) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
     else if (fps > 57 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); } }
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }
   if (hitstop > 0) { hitstop -= raw; dt *= .02; }
@@ -2112,7 +2145,7 @@ function tick() {
 tick();
 
 // 디버그·테스트용
-setupInviteUi();
+setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
 window.__sb = { story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

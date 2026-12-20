@@ -190,7 +190,8 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     const t = now + ph;
     g.getWorldPosition(_wp);
     if (anim.px === null) { anim.px = _wp.x; anim.py = _wp.y; anim.pz = _wp.z; }
-    const ivx = (_wp.x - anim.px) / dt, ivy = (_wp.y - anim.py) / dt, ivz = (_wp.z - anim.pz) / dt;
+    const vs = g.userData.speedScale || 1;   // 게임마다 이동 속도 단위가 달라서 맞춰요
+    const ivx = (_wp.x - anim.px) / dt / vs, ivy = (_wp.y - anim.py) / dt / vs, ivz = (_wp.z - anim.pz) / dt / vs;
     anim.px = _wp.x; anim.py = _wp.y; anim.pz = _wp.z;
     const tele = Math.hypot(ivx, ivz) > 60;   // 순간이동·리스폰은 무시
     if (!tele) {
@@ -217,7 +218,7 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     if (decel > 6 && sp < 2.5) anim.skid = 1;
     anim.skid = Math.max(0, anim.skid - dt * 2.2);
     // 🕊️ 공중 시간: 비행(수평 유지)과 낙하(허우적)를 구분
-    anim.airT = _wp.y > 0.55 ? anim.airT + dt : 0;
+    anim.airT = (g.userData.alt ?? _wp.y) > 0.55 ? anim.airT + dt : 0;   // 땅 높이가 0이 아닌 게임은 alt(지면 위 높이)를 알려줘요
     const flyK = anim.airT > 0.35 && Math.abs(anim.vy) < 2.2 ? Math.min(1, anim.airT) : 0;
     const fallK = anim.vy < -4.5 ? Math.min(1, (-anim.vy - 4.5) / 6) : 0;
     // 🌬️ 바람: 가만히 있어도 모자·망토가 펄럭이는 기본 세팅 (느린 돌풍 + 속도 바람)

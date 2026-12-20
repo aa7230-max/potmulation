@@ -387,6 +387,53 @@ let castGlowT = 0, boilT = 0, bossAuto = 0;   // 보스는 마법사를 모두 �
 const handGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0x8fe6ff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 })); handGlow.scale.setScalar(2.2); scene.add(handGlow);
 scene.add(hero);
 const P = { pos: new THREE.Vector3(0, 3, 0), vel: new THREE.Vector3(), yaw: 0, pitch: -.15, dash: 0, knock: 0 };
+/* ---------- 🤸 곡예 동작: 대시 공중제비·옆돌기, 점프 플립, 슈퍼히어로 착지, 맞으면 회전하며 날아감, 잔상 ---------- */
+hero.userData.speedScale = 4;
+const acro = new THREE.Group(); acro.position.y = 1; hero.add(acro);
+{ const gnd = new Set((hero.userData.ground || []).map(([m]) => m)); for (const c of [...hero.children]) if (c !== acro && !gnd.has(c)) { c.position.y -= 1; acro.add(c); } }
+const ACR = { kind: null, t: 0, dur: 0, ax: 'x', sg: 1, turns: 1, lean: 0, leanV: 0, prevAlt: 0, prevVy: 0, air: 0, flipped: false, sink: 0, ghostT: 0, knock: 0 };
+function acroStart(kind, ax, sg, dur, turns = 1) { if (ACR.kind === 'tumble' && kind !== 'tumble') return; Object.assign(ACR, { kind, ax, sg, dur, turns, t: 0 }); }
+function acroOnDash(dir) {   // 움직이는 방향에 따라 앞구르기 / 옆돌기 / 뒤공중제비
+  const f = _t3.set(Math.sin(hero.rotation.y), 0, Math.cos(hero.rotation.y)), side = dir.x * f.z - dir.z * f.x, fwd = dir.x * f.x + dir.z * f.z;
+  if (Math.abs(side) > Math.abs(fwd) * 1.2) acroStart('cart', 'z', side > 0 ? -1 : 1, .42); else acroStart('flip', 'x', fwd >= 0 ? 1 : -1, .4);
+}
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false });
+const heroNodes = []; hero.traverse((o) => heroNodes.push(o));
+const afterImgs = [];
+for (let i = 0; i < (isTouch ? 3 : 4); i++) {   // 잔상용 복제본 (재질만 반투명 청록)
+  const ud = hero.userData; hero.userData = {}; const gh = hero.clone(); hero.userData = ud;
+  const nodes = []; gh.traverse((o) => { nodes.push(o); if (o.isMesh) { o.material = ghostMat.clone(); o.onBeforeRender = () => {}; o.castShadow = false; } });
+  (ud.ground || []).forEach(([m]) => { const k = heroNodes.indexOf(m); if (k >= 0) nodes[k].visible = false; });
+  gh.visible = false; scene.add(gh); afterImgs.push({ g: gh, nodes, t: 9 });
+}
+let afterHead = 0;
+function spawnAfter() { const G = afterImgs[afterHead]; afterHead = (afterHead + 1) % afterImgs.length; if (!G) return;
+  for (let i = 0; i < heroNodes.length && i < G.nodes.length; i++) { const a = heroNodes[i], b = G.nodes[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
+  G.g.visible = true; G.t = 0; }
+function updateAcro(dt) {
+  const alt = P.pos.y - heightAt(P.pos.x, P.pos.z), hsp = Math.hypot(P.vel.x, P.vel.z); hero.userData.alt = alt;
+  // 슈퍼히어로 착지: 빠르게 떨어지다 땅에 닿으면 한쪽 무릎 꿇고 쿵
+  if (ACR.prevVy < -22 && P.vel.y > -4) { ACR.sink = 1; impact(1); shake = Math.max(shake, .5); sfx.boom(.5); shockRing(_t1.copy(P.pos).setY(heightAt(P.pos.x, P.pos.z)), 10, 0xdfe8ff); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; puff(_t1.set(P.pos.x + Math.cos(a) * 1.5, heightAt(P.pos.x, P.pos.z) + .4, P.pos.z + Math.sin(a) * 1.5), rnd(2, 3.5), 0xb8b0a4, 1.2); } }
+  if (ACR.prevVy < 5 && P.vel.y > 9 && !ACR.flipped && hsp < 60) { ACR.flipped = true; acroStart('flip', 'x', 1, .55); }   // 뛰어오르면 공중제비
+  if (Math.abs(P.vel.y) < 1.5) ACR.flipped = false;
+  if (P.knock > 1.3 && ACR.knock <= 1.3) acroStart('tumble', 'x', -1, .85, 2);   // 맞아서 날아가면 빙글빙글
+  ACR.knock = P.knock; ACR.prevAlt = alt; ACR.prevVy = P.vel.y;
+  ACR.sink = Math.max(0, ACR.sink - dt * 2.4);
+  // 빠르게 날면 슈퍼맨처럼 몸이 수평으로 (스프링으로 부드럽게)
+  const leanT = alt > 2.5 ? clamp((hsp - 18) / 40, 0, 1) * 1.05 : 0;
+  ACR.leanV += ((leanT - ACR.lean) * 30 - ACR.leanV * 8) * dt; ACR.lean += ACR.leanV * dt;
+  let fx = 0, fz = 0;
+  if (ACR.kind) { ACR.t += dt; const k = Math.min(1, ACR.t / ACR.dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, ang = e * 6.283 * ACR.turns * ACR.sg;
+    if (ACR.ax === 'x') fx = ang; else fz = ang;
+    if ((ACR.t * 60 | 0) % 3 === 0) spawnAfter();
+    if (k >= 1) ACR.kind = null; }
+  else if (P.dash > 0 && (ACR.ghostT += dt) > .05) { ACR.ghostT = 0; spawnAfter(); }
+  acro.rotation.set(ACR.lean + fx + ACR.sink * .35, 0, fz);
+  acro.position.y = 1 - ACR.sink * .45 + (ACR.kind === 'flip' || ACR.kind === 'cart' ? Math.sin(Math.min(1, ACR.t / ACR.dur) * Math.PI) * .6 : 0);
+  if (P.dash > 0 && Math.random() < .8) { const b = _t1.copy(P.pos).add(_v.set(rnd(-.6, .6), rnd(.4, 2), rnd(-.6, .6))); spark(b, _v2.copy(P.vel).multiplyScalar(-.35), 0xdff4ff, .25, 0); }   // 속도선
+  for (const G of afterImgs) { if (G.t > .3) { if (G.g.visible) G.g.visible = false; continue; } G.t += dt; const op = .38 * (1 - G.t / .3); G.g.traverse((o) => { if (o.isMesh) o.material.opacity = op; }); }
+}
+
 function castPose(key) { const M = hero.userData.motion; if (M) { M.castKey = key; M.castAt = performance.now() * .001; } camKick = Math.max(camKick, .5); P.vel.addScaledVector(aimDir(), -3); castGlowT = .45; castSeal(key); }   // 시전 반동 · 카메라 킥 · 손 빛
 
 // 하얀 궤적 리본
@@ -490,7 +537,7 @@ function losClear(a, b) {   // 두 점 사이를 건물이 가리는지 (상자-
 }
 function spawnRivalAt(x, z) {
   const box = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.2, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
-  const body = createLineHero(THREE, 0xd0302a, 'mage', 1.15); body.position.y = -1.6; inkHero(body); box.add(body);
+  const body = createLineHero(THREE, 0xd0302a, 'mage', 1.15); body.position.y = -1.6; body.userData.speedScale = 4; body.userData.alt = 0; inkHero(body); box.add(body);
   const ind = new THREE.Sprite(new THREE.SpriteMaterial({ map: indTex.q, transparent: true, depthWrite: false, depthTest: false })); ind.scale.setScalar(2.2); ind.position.y = 3.1; ind.visible = false; box.add(ind);
   box.position.set(x, Math.max(heightAt(x, z), WATER) + 1.6, z); scene.add(box);
   const h = new THREE.Object3D(); scene.add(h);
@@ -1570,7 +1617,7 @@ function cast(key, src = '') {
   if (!started) return false;
   if (key === 'zolt') { zoltraak(); return true; }
   if (key === 'zoltc') { if (cd.zolt > 0) return false; say('⚡ 졸트라크 — 대폭발', '#fff2c0'); zoltCharged(1.3); return true; }
-  if (key === 'dash') { if (P.dash > 0) return false; P.dash = .35; P.vel.addScaledVector(MV.lengthSq() > .01 ? _v.copy(MV).setY(0).normalize() : aimDir().setY(0).normalize(), 38); camKick = .8; sfx.whoosh(); return true; }
+  if (key === 'dash') { if (P.dash > 0) return false; P.dash = .35; acroOnDash(MV.lengthSq() > .01 ? _t2.copy(MV).setY(0).normalize() : _t2.copy(aimDir()).setY(0).normalize()); P.vel.addScaledVector(MV.lengthSq() > .01 ? _v.copy(MV).setY(0).normalize() : aimDir().setY(0).normalize(), 38); camKick = .8; sfx.whoosh(); return true; }
   const s = SK[key]; if (!s || !CASTERS[key]) return false;
   if (cd[key] > 0) { say(`${s.em} ${Math.ceil(cd[key])}초`, '#aaa'); return false; }
   cd[key] = domainOn ? s.cd * .3 : s.cd; CASTERS[key](); sendCast(key, _t1.copy(P.pos).add(_v.set(0, 1.4, 0)), aimDir()); if (src) say(`${s.em} ${src === 'full' ? '풀차지 ' : ''}${s.kr}`, src === 'full' ? '#ffe9a8' : '#fff'); return true;
@@ -2095,7 +2142,7 @@ function tick() {
   MV.addScaledVector(F, -stick.y).addScaledVector(Rt, stick.x);
   if (keys.Space || held.up) MV.y += 1; if (keys.ControlLeft || keys.KeyC || held.down) MV.y -= 1;
   if (P.down > 0) MV.set(0, 0, 0);
-  if (keys.ShiftLeft && MV.lengthSq() > 0 && P.dash <= 0) { P.dash = .35; sfx.whoosh(); }
+  if (keys.ShiftLeft && MV.lengthSq() > 0 && P.dash <= 0) { P.dash = .35; sfx.whoosh(); acroOnDash(_t2.copy(MV).setY(0).normalize()); }
   let speed = 22; if (P.dash > 0) { P.dash -= dt; speed = 70; }
   if (P.knock > 0) { P.knock -= dt; P.vel.y -= 28 * dt; } else if (MV.lengthSq() > 0) { if (MV.length() > 1) MV.normalize(); P.vel.lerp(MV.multiplyScalar(speed), Math.min(1, dt * (P.dash > 0 ? 7 : 2.2))); } else P.vel.multiplyScalar(Math.pow(.35, dt));   // 묵직한 가속·관성
   { const st = Math.max(1, Math.min(8, Math.ceil(P.vel.length() * dt / .35)));   // 빠르게 움직여도 벽을 뚫지 않게 잘게 나눠 이동
@@ -2104,7 +2151,7 @@ function tick() {
     if (P.knock > 0 && P.pos.y <= gh + .05 && P.vel.length() > 14) { crater(_t1.set(P.pos.x, 0, P.pos.z), 4, 1.8); impact(1); shake = Math.max(shake, .9); sfx.boom(.7); P.vel.multiplyScalar(.25); P.knock = 0; }
     P.pos.y = clamp(P.pos.y, gh, 90); } P.pos.x = clamp(P.pos.x, -205, 205); P.pos.z = clamp(P.pos.z, -205, 205);   // 맵 밖 들판까지 날아가 마왕 뒤로 돌 수 있어요
   collideBuildings();
-  hero.position.copy(P.pos);
+  hero.position.copy(P.pos); updateAcro(dt);
   hero.rotation.y = P.yaw + Math.PI;
   boilT -= raw; if (boilT < 0) { boilT = .09; for (const m of inkParts) m.scale.setScalar(rnd(1.1, 1.19)); }   // 선 떨림(손그림 보일)
   castGlowT = Math.max(0, castGlowT - raw); { const on = charge.on ? Math.min(1, charge.t * 2) : castGlowT / .45;
@@ -2148,4 +2195,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

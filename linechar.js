@@ -354,7 +354,9 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
       const toeOff = Math.max(0, Math.sin(ph + 1.5)) ** 3;
       L.toe.rotation.x = -toeOff * (0.3 + runK * 0.65) * legK + flyK * 0.3;
     }
+    if (g.userData.ik) g.userData.ik(g.userData.rig, dt);   // 🦶 애니메이션 뒤에 IK 보정 (발 딛기·조준 손)
   };
+  g.userData.rig = { inner, legs, arms };
   ring.onBeforeRender = breatheTick; coatMesh.onBeforeRender = breatheTick;   // 그룹이 아닌 메시에 붙여야 렌더 때 불려요(시간 기반이라 중복 호출돼도 같아요)
   g.scale.setScalar(s);
   return g;

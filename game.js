@@ -389,15 +389,25 @@ scene.add(hero);
 const P = { pos: new THREE.Vector3(0, 3, 0), vel: new THREE.Vector3(), yaw: 0, pitch: -.15, dash: 0, knock: 0 };
 /* ---------- 🤸 곡예 동작: 대시 공중제비·옆돌기, 점프 플립, 슈퍼히어로 착지, 맞으면 회전하며 날아감, 잔상 ---------- */
 hero.userData.speedScale = 4; hero.userData.cadence = 1.7; hero.userData.runStyle = 1.45;   // 땅에서 영상처럼 크게 뛰어요
-const acro = new THREE.Group(); acro.position.y = 1; hero.add(acro);
-{ const gnd = new Set((hero.userData.ground || []).map(([m]) => m)); for (const c of [...hero.children]) if (c !== acro && !gnd.has(c)) { c.position.y -= 1; acro.add(c); } }
+const acro = new THREE.Group(); acro.position.y = 1; hero.add(acro); const acroS = new THREE.Group(), acroIn = new THREE.Group(); acro.add(acroS); acroS.add(acroIn);
+{ const gnd = new Set((hero.userData.ground || []).map(([m]) => m)); for (const c of [...hero.children]) if (c !== acro && !gnd.has(c)) { c.position.y -= 1; acroIn.add(c); } }
 const ACR = { kind: null, t: 0, dur: 0, ax: 'x', sg: 1, turns: 1, lean: 0, leanV: 0, prevAlt: 0, prevVy: 0, air: 0, flipped: false, sink: 0, ghostT: 0, knock: 0 };
 function acroStart(kind, ax, sg, dur, turns = 1) { if (ACR.kind === 'tumble' && kind !== 'tumble') return; Object.assign(ACR, { kind, ax, sg, dur, turns, t: 0 }); }
-function acroOnDash(dir) {   // 움직이는 방향에 따라 앞구르기 / 옆돌기 / 뒤공중제비
-  const f = _t3.set(Math.sin(hero.rotation.y), 0, Math.cos(hero.rotation.y)), side = dir.x * f.z - dir.z * f.x, fwd = dir.x * f.x + dir.z * f.z;
-  if (Math.abs(side) > Math.abs(fwd) * 1.2) acroStart('cart', 'z', side > 0 ? -1 : 1, .42); else acroStart('flip', 'x', fwd >= 0 ? 1 : -1, .4);
+function acroOnDash(dir) {   // 대시: 출발점 흙먼지 → 진행 방향으로 몸이 길게 늘어남 + 잔상 + 옆으로 스치는 속도선 → 도착하면 눌렸다 출렁
+  ACR.dash = { t: 0, dir: dir.clone().setY(0).normalize(), lines: 0 };
+  const gy = Math.max(heightAt(P.pos.x, P.pos.z), P.pos.y - 1.2);
+  for (let i = 0; i < 9; i++) { const sp = _t1.set(P.pos.x + rnd(-.8, .8), gy + rnd(.2, .9), P.pos.z + rnd(-.8, .8)); puff(sp.addScaledVector(dir, -rnd(.5, 1.5)), rnd(1.2, 2.4), 0xb39672, rnd(.5, .9)); }
+  for (let i = 0; i < 10; i++) spark(_t1.set(P.pos.x, gy + .3, P.pos.z), _v.copy(dir).multiplyScalar(-rnd(6, 14)).add(_v2.set(rnd(-3, 3), rnd(2, 6), rnd(-3, 3))), 0x8a7050, .45, 9);   // 튀는 흙
+  fovPunch = Math.max(fovPunch, 7);
 }
-const ghostMat = new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false });
+const streakMat = new THREE.LineBasicMaterial({ color: 0x15151c, transparent: true, opacity: .8, fog: false });
+function speedStreak(dir) {   // 몸 옆을 스치는 가는 검은 선
+  const side = _t2.set(-dir.z, 0, dir.x), off = rnd(.9, 2.2) * (Math.random() < .5 ? -1 : 1), L = rnd(3, 6);
+  const a = P.pos.clone().addScaledVector(side, off).add(_v.set(0, rnd(.3, 2.4), 0)).addScaledVector(dir, rnd(-1, 1.5)), b = a.clone().addScaledVector(dir, -L);
+  const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), streakMat.clone()); scene.add(ln); let t = 0;
+  spells.push({ update(dt) { t += dt; ln.material.opacity = .8 * (1 - t / .22); if (t > .22) { scene.remove(ln); ln.geometry.dispose(); ln.material.dispose(); return false; } return true; } });
+}
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x5a86ff, transparent: true, opacity: .35, depthWrite: false });   // 몸 색 반투명 잔상
 const heroNodes = []; hero.traverse((o) => heroNodes.push(o));
 const afterImgs = [];
 for (let i = 0; i < (isTouch ? 3 : 4); i++) {   // 잔상용 복제본 (재질만 반투명 청록)
@@ -428,8 +438,17 @@ function updateAcro(dt) {
     if (ACR.ax === 'x') fx = ang; else fz = ang;
     if ((ACR.t * 60 | 0) % 3 === 0) spawnAfter();
     if (k >= 1) ACR.kind = null; }
-  else if (P.dash > 0 && (ACR.ghostT += dt) > .05) { ACR.ghostT = 0; spawnAfter(); }
+  else if (P.dash > 0 && (ACR.ghostT += dt) > .035) { ACR.ghostT = 0; spawnAfter(); }
+  let sx = 1, sy = 1, sz = 1, ry = 0;
+  if (ACR.dash) { const D = ACR.dash; D.t += dt; const t = D.t;
+    ry = Math.atan2(D.dir.x, D.dir.z) - hero.rotation.y;   // 늘어나는 방향 = 대시 방향
+    if (t < .05) { const k = t / .05; sx = 1 + .25 * k; sy = 1 - .2 * k; sz = 1 - .25 * k; }   // 출발 직전 웅크림
+    else if (t < .3) { const k = Math.sin(Math.min(1, (t - .05) / .25) * Math.PI * .5); const st = 1 - Math.max(0, (t - .22) / .08); sz = 1 + 1.5 * k * st; sx = sy = 1 - .3 * k * st; }   // 길게 늘어남
+    else { const k = t - .3, w = Math.exp(-k * 7) * Math.cos(k * 26); sz = 1 - .32 * w; sx = 1 + .28 * w; sy = 1 + .1 * w; }   // 도착: 눌렸다 출렁
+    if (t < .3 && (D.lines += dt) > .03) { D.lines = 0; speedStreak(D.dir); speedStreak(D.dir); }
+    if (t > .75) ACR.dash = null; }
   acro.rotation.set(ACR.lean + fx + ACR.sink * .35, 0, fz);
+  acroS.rotation.y = ry; acroS.scale.set(sx, sy, sz); acroIn.rotation.y = -ry;
   acro.position.y = 1 - ACR.sink * .45 + (ACR.kind === 'flip' || ACR.kind === 'cart' ? Math.sin(Math.min(1, ACR.t / ACR.dur) * Math.PI) * .6 : 0);
   if (P.dash > 0 && Math.random() < .8) { const b = _t1.copy(P.pos).add(_v.set(rnd(-.6, .6), rnd(.4, 2), rnd(-.6, .6))); spark(b, _v2.copy(P.vel).multiplyScalar(-.35), 0xdff4ff, .25, 0); }   // 속도선
   for (const G of afterImgs) { if (G.t > .3) { if (G.g.visible) G.g.visible = false; continue; } G.t += dt; const op = .38 * (1 - G.t / .3); G.g.traverse((o) => { if (o.isMesh) o.material.opacity = op; }); }

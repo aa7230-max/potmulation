@@ -241,7 +241,7 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     const hurtK = hurtAge < 0.4 ? Math.sin(hurtAge / 0.4 * Math.PI) : 0;
     const getupAge = M.getupAt ? now - M.getupAt : 99;
     const getupK = getupAge < 0.55 ? Math.sin(getupAge / 0.55 * Math.PI) : 0;
-    anim.phase += dt * (2 + sp * 1.55) * (sp > 0.35 ? 1 : 0);
+    anim.phase += dt * (2 + sp * 1.55) * (sp > 0.35 ? 1 : 0) * (g.userData.cadence || 1);   // 게임마다 발 구르는 박자 조절
     anim.land = Math.max(0, anim.land - dt * 3.4);
     anim.crouch = Math.max(0, anim.crouch - dt * 2.6);
     const landSq = Math.sin(anim.land * Math.PI);                // 착지 눌림 곡선
@@ -260,7 +260,8 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     const sx = 1 - br * 0.012 - airStretch * 0.65 - dashK * 0.045 + landSq * 0.15;
     inner.scale.set(sx, sy, 1);
     // 기울기: 이동 방향으로 몸이 길어지듯 기울고, 멈추면 스프링으로 늦게 돌아와요
-    const leanTarget = dashK * 0.22 + moveK * 0.07;
+    const RS = g.userData.runStyle || 1, gndK = (g.userData.alt ?? 0) < 0.6 ? 1 : 0;   // 땅에 있을 때만 달리기 자세
+    const leanTarget = dashK * 0.22 + moveK * 0.07 + runK * 0.16 * (RS - 1) * gndK;
     [anim.lean, anim.leanVel] = spring(anim.lean, anim.leanVel, leanTarget, 55, 9, dt);
     inner.rotation.x = anim.lean - anim.skid * 0.3 + flyK * 0.32 - fallK * 0.18
       + (fam === 'slam' ? -anti * 0.22 + act * 0.34 : fam === 'throw' ? -anti * 0.16 + act * 0.2 : fam === 'summon' ? -act * 0.14 : 0)
@@ -287,7 +288,7 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     for (let i = 0; i < 2; i++) {
       const A = arms[i], dir = i === 0 ? 1 : -1;
       const idleSway = Math.sin(t * 1.9 + i * 2.4) * 0.07;
-      const target = Math.sin(anim.phase + (i ? Math.PI : 0)) * (0.25 + moveK * 0.75) * moveK
+      const target = Math.sin(anim.phase + (i ? Math.PI : 0)) * (0.25 + moveK * 0.75) * moveK * (1 + (RS - 1) * runK * gndK)   // 달릴 때 팔을 크게 펌프
         + idleSway * (1 - moveK) - dashK * 0.55 * dir + airStretch * 2.2 * dir;
       [anim.armSwing[i], anim.armVel[i]] = spring(anim.armSwing[i], anim.armVel[i], target, 68, 8.5, dt);
       const sw = anim.armSwing[i];
@@ -334,22 +335,23 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     for (let i = 0; i < 2; i++) {
       const L = legs[i];
       const ph = anim.phase + (i ? 0 : Math.PI);
-      const target = Math.sin(ph) * moveK;
+      const legK = moveK * gndK;   // 공중에서는 달리지 않고 다리를 늘어뜨려요
+      const target = Math.sin(ph) * legK;
       [anim.legSwing[i], anim.legVel[i]] = spring(anim.legSwing[i], anim.legVel[i], target, 85, 10, dt);
       const sw = anim.legSwing[i];
-      const amp = 0.55 + runK * 0.75;                                   // 달릴수록 보폭 크게
+      const amp = (0.55 + runK * 0.75) * (1 + (RS - 1) * runK);         // 달릴수록 보폭 크게
       L.hip.rotation.x = sw * amp - dashK * 0.3 + flyK * 0.35 + fallK * Math.sin(t * 11 + i * Math.PI) * 0.5;
       // 무릎: 다리가 뒤로 차인 뒤 접혀 앞으로 넘어올 때 가장 많이 굽어요
       const kneeBend = Math.max(0, Math.sin(ph - 2.1)) ** 1.4;
-      L.knee.rotation.x = kneeBend * (0.35 + moveK * 0.7 + runK * 0.85) + landSq * 0.55 + flyK * 0.3;
-      L.hip.scale.y = 1 + Math.abs(sw) * 0.13 * moveK - landSq * 0.12;   // 허벅지 늘어남/눌림
+      L.knee.rotation.x = kneeBend * (0.35 + legK * 0.7 + runK * 0.85 * gndK) * (1 + (RS - 1) * 0.8 * runK) + landSq * 0.55 + flyK * 0.3 + (1 - gndK) * 0.35;
+      L.hip.scale.y = 1 + Math.abs(sw) * 0.13 * legK - landSq * 0.12;   // 허벅지 늘어남/눌림
       L.knee.scale.y = 1 + kneeBend * 0.1 * runK;                       // 정강이 탄성
       // 발목: 접지 때 뒤꿈치→발바닥 롤, 차기 때 발끝으로 밀어요
       const roll = Math.sin(ph + 0.7);
-      L.ankle.rotation.x = -sw * 0.45 + roll * (0.16 + runK * 0.34) * moveK - landSq * 0.3 + flyK * 0.55;
+      L.ankle.rotation.x = -sw * 0.45 + roll * (0.16 + runK * 0.34) * legK - landSq * 0.3 + flyK * 0.55;
       // 발가락: 차고 나가는 마지막 순간에만 굽었다 펴져요
       const toeOff = Math.max(0, Math.sin(ph + 1.5)) ** 3;
-      L.toe.rotation.x = -toeOff * (0.3 + runK * 0.65) * moveK + flyK * 0.3;
+      L.toe.rotation.x = -toeOff * (0.3 + runK * 0.65) * legK + flyK * 0.3;
     }
   };
   ring.onBeforeRender = breatheTick; coatMesh.onBeforeRender = breatheTick;   // 그룹이 아닌 메시에 붙여야 렌더 때 불려요(시간 기반이라 중복 호출돼도 같아요)

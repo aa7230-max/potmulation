@@ -388,7 +388,7 @@ const handGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color
 scene.add(hero);
 const P = { pos: new THREE.Vector3(0, 3, 0), vel: new THREE.Vector3(), yaw: 0, pitch: -.15, dash: 0, knock: 0 };
 /* ---------- 🤸 곡예 동작: 대시 공중제비·옆돌기, 점프 플립, 슈퍼히어로 착지, 맞으면 회전하며 날아감, 잔상 ---------- */
-hero.userData.speedScale = 4;
+hero.userData.speedScale = 4; hero.userData.cadence = 1.7; hero.userData.runStyle = 1.45;   // 땅에서 영상처럼 크게 뛰어요
 const acro = new THREE.Group(); acro.position.y = 1; hero.add(acro);
 { const gnd = new Set((hero.userData.ground || []).map(([m]) => m)); for (const c of [...hero.children]) if (c !== acro && !gnd.has(c)) { c.position.y -= 1; acro.add(c); } }
 const ACR = { kind: null, t: 0, dur: 0, ax: 'x', sg: 1, turns: 1, lean: 0, leanV: 0, prevAlt: 0, prevVy: 0, air: 0, flipped: false, sink: 0, ghostT: 0, knock: 0 };
@@ -411,7 +411,8 @@ function spawnAfter() { const G = afterImgs[afterHead]; afterHead = (afterHead +
   for (let i = 0; i < heroNodes.length && i < G.nodes.length; i++) { const a = heroNodes[i], b = G.nodes[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
   G.g.visible = true; G.t = 0; }
 function updateAcro(dt) {
-  const alt = P.pos.y - heightAt(P.pos.x, P.pos.z), hsp = Math.hypot(P.vel.x, P.vel.z); hero.userData.alt = alt;
+  let sup = heightAt(P.pos.x, P.pos.z); for (const b of buildings) { const u = b.userData; if (Math.abs(P.pos.x - b.position.x) < u.w / 2 + .8 && Math.abs(P.pos.z - b.position.z) < u.d / 2 + .8) sup = Math.max(sup, b.position.y + u.h / 2); }
+  const alt = P.pos.y - sup, hsp = Math.hypot(P.vel.x, P.vel.z); hero.userData.alt = alt;   // 지붕 위에 서 있어도 땅으로 쳐요
   // 슈퍼히어로 착지: 빠르게 떨어지다 땅에 닿으면 한쪽 무릎 꿇고 쿵
   if (ACR.prevVy < -22 && P.vel.y > -4) { ACR.sink = 1; impact(1); shake = Math.max(shake, .5); sfx.boom(.5); shockRing(_t1.copy(P.pos).setY(heightAt(P.pos.x, P.pos.z)), 10, 0xdfe8ff); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; puff(_t1.set(P.pos.x + Math.cos(a) * 1.5, heightAt(P.pos.x, P.pos.z) + .4, P.pos.z + Math.sin(a) * 1.5), rnd(2, 3.5), 0xb8b0a4, 1.2); } }
   if (ACR.prevVy < 5 && P.vel.y > 9 && !ACR.flipped && hsp < 60) { ACR.flipped = true; acroStart('flip', 'x', 1, .55); }   // 뛰어오르면 공중제비
@@ -896,13 +897,22 @@ function makeKon() {
 function jagGeo(w, h, n = 10) { const s = new THREE.Shape(); s.moveTo(0, h / 2);
   for (let i = 1; i < n; i++) s.lineTo(w / 2 * rnd(.25, 1) * Math.sin(i / n * Math.PI), h / 2 - h * i / n); s.lineTo(0, -h / 2);
   for (let i = n - 1; i > 0; i--) s.lineTo(-w / 2 * rnd(.25, 1) * Math.sin(i / n * Math.PI), h / 2 - h * i / n); return new THREE.ShapeGeometry(s); }
-function makeTear(pos, w, h, faceTo, col = 0xb070ff) {
+function makeTear(pos, w, h, faceTo, col = 0xb070ff) {   // 종이를 찢은 듯한 차원 틈: 너덜너덜한 종이 가장자리 + 바깥으로 말려 젖혀지는 종이 조각
   const g = new THREE.Group(), geo = jagGeo(w, h);
-  const glow = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); glow.scale.set(1.3, 1.08, 1);
+  const glow = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); glow.scale.set(1.06, 1.03, 1); glow.position.z = .05;
+  const rim = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xf3eee2, side: THREE.DoubleSide, fog: false })); rim.scale.set(1.1, 1.05, 1); rim.position.z = -.05;   // 하얀 종이 섬유 테두리
   const v = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x030006, side: THREE.DoubleSide, fog: false })); v.position.z = .1;
-  g.add(glow, v); g.position.copy(pos); g.lookAt(faceTo); scene.add(g); g.userData = { glow, v, geo }; return g;
+  g.add(rim, glow, v);
+  const flapMat = new THREE.MeshBasicMaterial({ color: 0xdfe6ee, side: THREE.DoubleSide, fog: false }), flaps = [];
+  for (let i = 0; i < 8; i++) {   // 찢어진 종이 조각이 가장자리에서 바깥으로 젖혀져요
+    const a = i / 8 * 6.283 + rnd(-.2, .2), sh = new THREE.Shape(), fw = rnd(.18, .3) * w, fl = rnd(.18, .32) * h;
+    sh.moveTo(-fw / 2, 0); for (let k = 0; k <= 6; k++) sh.lineTo(-fw / 2 + fw * k / 6, -fl * (k % 2 ? rnd(.75, 1) : rnd(.5, .8))); sh.lineTo(fw / 2, 0);
+    const piv = new THREE.Group(); piv.position.set(Math.cos(a) * w * .5, Math.sin(a) * h * .5, .02); piv.rotation.z = a - Math.PI / 2 + Math.PI; g.add(piv);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), flapMat); piv.add(m); flaps.push(piv);
+    m.onBeforeRender = () => { const k = clamp(g.scale.x, 0, 1); piv.rotation.x = -k * (1.25 + Math.sin(i * 1.7) * .3); }; }
+  g.position.copy(pos); g.lookAt(faceTo); scene.add(g); g.userData = { glow, v, geo, rim, flaps, flapMat }; return g;
 }
-function killTear(g) { scene.remove(g); g.userData.glow.material.dispose(); g.userData.v.material.dispose(); g.userData.geo.dispose(); }
+function killTear(g) { scene.remove(g); const U = g.userData; U.glow.material.dispose(); U.v.material.dispose(); U.rim.material.dispose(); U.flapMat.dispose(); U.flaps.forEach((p) => p.children[0].geometry.dispose()); U.geo.dispose(); }
 function chomp(at, pw) {
   impact(5); shake = 2.2; slowmo = .35; sfx.boom(1.8); sfx.fox(); fovPunch = 12; comicBurst(at, '#ff7a3a'); crackle(at.clone().add(_v.set(0, 4, 0)), 26 * pw, 6, 0xffb080);
   crater(_t1.set(at.x, 0, at.z), 15 * pw, 7 * pw); blastArea(at, 20 * pw, 46, true); clashBoltsNear(at, 26);
@@ -926,7 +936,7 @@ function castKon() {
   spells.push({ update(dt) {
     t += dt;
     tear.scale.x = Math.max(.01, sstep(0, .35, t) * (t > 3 ? Math.max(0, 1 - (t - 3) / .4) : 1)); tear.userData.glow.material.opacity = .6 + .4 * Math.sin(t * 25);
-    if (t > .3 && !this.shat) { this.shat = 1; screenShatter(); impact(2); shake = Math.max(shake, 1); sfx.boom(1); }
+    if (t > .3 && !this.shat) { this.shat = 1; impact(1); shake = Math.max(shake, .6); sfx.crumble(); }   // 종이 찢기듯 (화면 유리 깨짐 없음)
     if (t > .35 && t < 1.05) { kon.visible = true; const k = sstep(.35, 1.05, t); kon.position.lerpVectors(inTear, hover, k); jaw.rotation.x = 1 * k; head.rotation.x = -.35 * k; }
     else if (t >= 1.05 && t < 1.25) { const k = (t - 1.05) / .2; kon.position.lerpVectors(hover, bite, k * k); head.rotation.x = -.35 + .5 * k; jaw.rotation.x = 1 - k * k; }
     else if (t >= 1.25 && t < 2.2) {
@@ -1019,45 +1029,58 @@ function bossKit(g) {   // 부품 + 잉크 외곽선을 한 번에
   const rings = (ys, r0) => ys.map((y, i) => { const m = darkCircle(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 1); scene.remove(m); g.add(m); m.position.set(0, y, 0); m.rotation.set(-Math.PI / 2 + (i - 1) * .3, 0, 0); m.scale.setScalar(r0 + i * 1.6); setDarkOp(m, .95); return m; });
   return { A, sph, cap, spike, eyeOf, hb, rings };
 }
-function makeGiant() {
-  const g = new THREE.Group(), { A, sph, cap, spike, eyeOf, hb, rings } = bossKit(g);
-  const legs = [-1, 1].map((s) => {   // 어깨너비로 벌린 다리 (엉덩이 → 무릎 → 발 피벗)
+function makeGiant() {   // 둥근 선과 관절로 만든 마왕: 길쭉한 팔다리, 구부정한 등, 마디가 있는 손가락, 휘어진 뿔
+  const g = new THREE.Group(), { A, sph, eyeOf, hb, rings } = bossKit(g);
+  const limb = (L, r0, r1, bulge = 1.15) => { const pts = [new THREE.Vector2(0, 0)];   // 근육처럼 가운데가 불룩하고 끝이 가늘어지는 둥근 팔다리
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2((r0 + (r1 - r0) * t) * (1 + (bulge - 1) * Math.sin(Math.PI * t)), -t * L)); }
+    pts.push(new THREE.Vector2(0, -L)); return new THREE.LatheGeometry(pts, 16); };
+  const tube = (pts, r, n = 20) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, 10, false);
+  const horn = (p, side) => { const base = [[side * .5, .45, -.1], [side * 1.1, .9, -.4], [side * 1.35, 1.6, -.9], [side * 1.1, 2.3, -1.5]];   // 굵기가 줄어드는 휘어진 뿔
+    A(tube(base.slice(0, 3), .2), plateMat, 0, 0, 0, p); A(tube(base.slice(1, 4), .12), plateMat, 0, 0, 0, p);
+    const tip = A(new THREE.ConeGeometry(.12, .6, 8), plateMat, side * 1.1, 2.55, -1.6, p); tip.rotation.x = -.6; };
+  const legs = [-1, 1].map((s) => {
     const hip = new THREE.Group(); hip.position.set(s * 1.3, 4.5, 0); hip.rotation.z = s * .16; g.add(hip);
-    A(cap(.88, 1.5), giantMat, 0, -1.15, 0, hip);
+    A(sph(.78), giantMat, 0, 0, 0, hip); A(limb(2.2, .78, .56, 1.2), giantMat, 0, 0, 0, hip);
     const knee = new THREE.Group(); knee.position.set(0, -2.2, .05); hip.add(knee);
-    A(sph(.72), giantMat, 0, 0, .3, knee); A(cap(.8, 1.35), giantMat, 0, -1.05, 0, knee);
+    A(sph(.6), giantMat, 0, 0, .1, knee); A(limb(2.05, .58, .36, 1.14), giantMat, 0, 0, 0, knee);
     const foot = new THREE.Group(); foot.position.set(0, -2.05, 0); foot.rotation.z = -s * .16; knee.add(foot);
-    A(sph(.92, 1.15, .5, 1.45), giantMat, 0, -.1, .35, foot);
-    for (let i = 0; i < 3; i++) A(spike(.13, .75), boneMatB, (i - 1) * .4, -.15, 1.45, foot, 0).rotation.x = Math.PI / 2;
+    A(sph(.55, 1.2, .55, 1.5), giantMat, 0, -.12, .35, foot);
+    for (let i = 0; i < 3; i++) { const x = (i - 1) * .38; A(tube([[x, -.15, .9], [x * 1.2, -.2, 1.35], [x * 1.3, -.42, 1.7]], .13, 8), giantMat, 0, 0, 0, foot); const c = A(new THREE.ConeGeometry(.1, .4, 6), boneMatB, x * 1.3, -.5, 1.82, foot, 0); c.rotation.x = 2.2; }
     return { hip, knee, foot }; });
-  A(sph(1.45, 1.25, .7, .95), giantMat, 0, 4.8, 0);
-  const cl = new THREE.Shape(); cl.moveTo(-1, 0); cl.lineTo(1, 0); for (let i = 0; i <= 8; i++) cl.lineTo(1 - i * .25, -rnd(1.6, 2.6)); A(new THREE.ShapeGeometry(cl), clothMat, 0, 4.6, 1.2, g, 0);   // 찢어진 허리천
-  A(new THREE.ConeGeometry(.55, 1.2, 4), plateMat, 0, 4.25, 1.28, g, 0).rotation.z = Math.PI;
-  A(sph(1.3, 1.15, 1, .85), giantMat, 0, 5.9, .15); A(sph(1.9, 1.15, .9, .78), giantMat, 0, 7.3, 0); A(sph(1.6, 1.2, .9, .9), giantMat, 0, 7.6, -.6);
-  for (const s of [-1, 1]) A(sph(.95, 1.1, .8, .55), giantMat, s * .85, 7.5, .78);   // 가슴 근육
-  const core = A(sph(.34), lavaMat, 0, 7.15, 1.28, g, 0);
-  const pads = [];   // 어깨 갑옷은 따로 묶어서 부서져 떨어질 수 있게
-  for (const s of [-1, 1]) { const pg = new THREE.Group(); g.add(pg); pads.push(pg); A(sph(1.05), giantMat, s * 2.25, 8.2, 0); A(new THREE.SphereGeometry(1.25, 12, 8, 0, 6.283, 0, 1.7).scale(1, .85, 1), plateMat, s * 2.3, 8.5, 0, pg);
-    for (let i = 0; i < 5; i++) A(spike(.17, 1.4), plateMat, s * (1.8 + i * .28), 9.35 + Math.sin(i * 1.3) * .15, rnd(-.5, .5), pg, 0).rotation.z = -s * (.25 + i * .14); }
-  for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.2; A(spike(.15, 1.15), plateMat, Math.sin(a) * 1.1, 9.05, Math.cos(a) * .55, g, 0).rotation.set(.3 * Math.cos(a), 0, -.3 * Math.sin(a)); }
-  const linkG = new THREE.TorusGeometry(.17, .05, 5, 10);
-  for (let i = 0; i < 18; i++) { const k = i / 17; A(linkG, plateMat, -1.9 + k * 3.8, 8.6 - k * 2.6, 1.05 + Math.sin(k * 3.14) * .3, g, 0).rotation.y = i % 2 ? 1.571 : 0; }
-  const head = new THREE.Group(); head.position.set(0, 9.6, .35); g.add(head);   // 머리 = 가시 테두리 속 불타는 외눈
-  A(sph(.68), giantMat, 0, 0, -.25, head, 0); A(new THREE.TorusGeometry(.72, .22, 8, 20), plateMat, 0, 0, .15, head);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; A(spike(.1, .6), plateMat, Math.cos(a) * .98, Math.sin(a) * .98, .1, head, 0).rotation.z = a - 1.571; }
-  const { eye, glow: eyeGlow } = eyeOf(head, 0, 0, .45, 2.1);
+  A(sph(1.25, 1.05, .75, .9), giantMat, 0, 4.85, 0);   // 골반
+  A(tube([[0, 4.9, -.1], [0, 5.9, -.45], [0, 6.9, -.35], [0, 7.6, .05]], .78), giantMat, 0, 0, 0);   // 구부정한 등뼈
+  A(sph(1.05, 1, .95, .85), giantMat, 0, 6.0, .2);
+  const chest = A(sph(1.75, 1.12, .95, .82), giantMat, 0, 7.45, .15); chest.rotation.x = .22;
+  for (let i = 0; i < 4; i++) { const y = 6.5 + i * .38, w = 1.2 + Math.sin(i * .9) * .25; A(tube([[-w, y, .35], [-w * .55, y - .05, 1.05], [0, y - .08, 1.2], [w * .55, y - .05, 1.05], [w, y, .35]], .07, 16), plateMat, 0, 0, 0); }   // 갈비뼈 선
+  const cl = new THREE.Shape(); cl.moveTo(-1, 0); cl.lineTo(1, 0); for (let i = 0; i <= 8; i++) cl.lineTo(1 - i * .25, -rnd(1.6, 2.6)); A(new THREE.ShapeGeometry(cl), clothMat, 0, 4.6, 1.1, g, 0);   // 찢어진 허리천
+  const core = A(sph(.36), lavaMat, 0, 7.2, 1.25, g, 0);
+  const pads = [];   // 둥근 어깨뼈 + 휘어진 가시 (부서져 떨어질 수 있게 묶음)
+  for (const s of [-1, 1]) { const pg = new THREE.Group(); g.add(pg); pads.push(pg); A(sph(.95), giantMat, s * 2.2, 8.15, 0);
+    A(new THREE.SphereGeometry(1.15, 16, 10, 0, 6.283, 0, 1.6).scale(1, .8, 1), plateMat, s * 2.3, 8.45, 0, pg);
+    for (let i = 0; i < 3; i++) A(tube([[s * (1.9 + i * .35), 9.05, -.2], [s * (2.1 + i * .45), 9.6, -.45], [s * (2.6 + i * .5), 10.1, -.8]], .1 - i * .015, 8), plateMat, 0, 0, 0, pg); }
+  A(tube([[0, 8.55, .05], [0, 9.0, .25], [0, 9.35, .45]], .42, 8), giantMat, 0, 0, 0);   // 목
+  const head = new THREE.Group(); head.position.set(0, 9.6, .35); g.add(head);
+  A(sph(.8, 1, .95, 1.1), giantMat, 0, .05, -.15, head); A(sph(.55, 1.15, .5, .95), giantMat, 0, -.5, .2, head);   // 둥근 두개골 + 턱
+  A(new THREE.TorusGeometry(.62, .12, 8, 24, Math.PI), plateMat, 0, .25, .45, head, 0);   // 눈썹뼈
+  horn(head, -1); horn(head, 1);
+  const { eye, glow: eyeGlow } = eyeOf(head, 0, .05, .72, 1.9);
+  const fingers = [];
   const arms = [-1, 1].map((s) => { const sh = new THREE.Group(); sh.position.set(s * 2.35, 8.1, 0); g.add(sh);
-    A(cap(.72, 1.9), giantMat, 0, -1.35, 0, sh); A(sph(.75, 1, 1.15, 1), giantMat, s * .18, -1.1, .22, sh);
+    A(limb(2.75, .62, .46, 1.22), giantMat, 0, 0, 0, sh);
     const el = new THREE.Group(); el.position.set(0, -2.75, 0); sh.add(el);
-    A(cap(.95, 1.9), giantMat, 0, -1.3, 0, el);
-    for (let i = 0; i < 4; i++) A(spike(.16, 1), plateMat, s * .85, -.5 - i * .55, 0, el, 0).rotation.z = -s * 1.3;
-    for (let i = 0; i < 2; i++) A(new THREE.TorusGeometry(.95, .07, 5, 16), plateMat, 0, -.9 - i * .6, 0, el, 0).rotation.x = Math.PI / 2;
+    A(sph(.52), giantMat, 0, 0, 0, el); A(limb(2.75, .52, .34, 1.16), giantMat, 0, 0, 0, el);
+    for (let i = 0; i < 3; i++) A(tube([[s * .45, -.5 - i * .7, 0], [s * .8, -.75 - i * .7, -.1], [s * 1.05, -.6 - i * .7, -.25]], .07, 6), boneMatB, 0, 0, 0, el);   // 팔뚝 뼈가시
     const hand = new THREE.Group(); hand.position.set(0, -2.75, 0); el.add(hand);
-    A(sph(.88, 1.15, 1, .9), giantMat, 0, -.3, 0, hand);
-    for (let i = 0; i < 4; i++) { const f = A(cap(.15, .55), giantMat, (i - 1.5) * .34, -1, .3, hand, 1.08); f.rotation.x = .5; A(spike(.11, .55), boneMatB, (i - 1.5) * .34, -1.55, .62, hand, 0).rotation.x = Math.PI + .6; }
+    A(sph(.4), giantMat, 0, 0, 0, hand); A(sph(.62, 1.15, .55, 1), giantMat, 0, -.45, .1, hand);
+    for (let i = 0; i < 4; i++) {   // 손가락 2마디 + 발톱, 마디마다 굽어요
+      const f1 = new THREE.Group(); f1.position.set((i - 1.5) * .3 + (i === 0 ? -s * .15 : 0), -.85, .25); f1.rotation.z = (i - 1.5) * .12; hand.add(f1);
+      A(limb(.85, .15, .12, 1.1), giantMat, 0, 0, 0, f1);
+      const f2 = new THREE.Group(); f2.position.set(0, -.85, 0); f1.add(f2); A(sph(.13), giantMat, 0, 0, 0, f2, 0); A(limb(.75, .12, .06, 1.05), giantMat, 0, 0, 0, f2);
+      const c = A(new THREE.ConeGeometry(.08, .45, 6), boneMatB, 0, -.95, .05, f2, 0); c.rotation.x = Math.PI + .3;
+      fingers.push({ f1, f2, i, s }); }
     return { sh, el, hand }; });
-  const hits = [hb(1.3, 0, 0, .2, head, 2.5), hb(.9, 0, 7.2, 1, g, 2), hb(2.4, 0, 6.5, 0, g, 1), hb(1.4, 0, 2.5, 0, g, .8)];
-  g.userData = { form: 'golem', legs, head, arms, hits, pads, rings: rings([2.5, 5.9, 9.3], 8), core, eye, eyeGlow }; return g;
+  const hits = [hb(1.3, 0, 0, .2, head, 2.5), hb(.9, 0, 7.2, 1, g, 2), hb(2.3, 0, 6.6, 0, g, 1), hb(1.4, 0, 2.5, 0, g, .8)];
+  g.userData = { form: 'golem', legs, head, arms, hits, pads, fingers, rings: rings([2.5, 5.9, 9.3], 8), core, eye, eyeGlow }; return g;
 }
 function makeSerpent() {
   const g = new THREE.Group(), { A, sph, spike, eyeOf, hb, rings } = bossKit(g);
@@ -1098,14 +1121,14 @@ function summonBoss(id = Date.now(), kind = 'golem') {   // 맵 맨 꼭대기 �
   let g; if (kind === 'mech') { MECH = makeMech(); g = MECH; } else { if (!GIANT) GIANT = makeGiant(); g = GIANT; } resetGiant(g); g.position.set(0, 560, -100); scene.add(g); BOSS_MAX = (kind === 'mech' ? 850 : 1000) + 550 * Math.min(2, others.length);
   const tear = makeTear(SKY_TEAR, 280, 280, SKY_TEAR.clone().add(_v.set(0, -1, 0)), 0xff2a2a); tear.scale.x = .01;
   boss = { id, g, tear, t: 0, phase: 'enter', dmg: 0, atkT: 3, atk: null, flash: 0, shards: [], kind, form2: kind === 'mech' };
-  screenShatter(); impact(3); shake = 1.5; sfx.domain(); say('👹 하늘 꼭대기가 깨진다…', '#ff5050');
+  impact(1); shake = .8; sfx.domain(); sfx.crumble(); say('👹 하늘이 종이처럼 찢어진다…', '#ff5050');
   $('bossbar').style.display = 'block'; bossHud(); pres({ boss: { id, dmg: 0 } });
 }
 function skyShards(B) {   // 깨진 하늘 조각이 쏟아져요
   for (let i = 0; i < 26; i++) { const s = new THREE.Shape(), r = rnd(12, 30); s.moveTo(0, r); s.lineTo(rnd(-r, -r * .3), -r * rnd(.4, 1)); s.lineTo(rnd(r * .3, r), -r * rnd(.4, 1));
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(.58, .55, rnd(.6, .85)), side: THREE.DoubleSide, fog: false, transparent: true }));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(.1, .15, rnd(.82, .95)), side: THREE.DoubleSide, fog: false, transparent: true }));   // 찢어진 종이 조각
     const a = rnd(0, 6.283), d = rnd(0, 140); m.position.set(SKY_TEAR.x + Math.cos(a) * d, SKY_TEAR.y + rnd(-10, 10), SKY_TEAR.z + Math.sin(a) * d); m.rotation.set(rnd(0, 6), rnd(0, 6), 0); scene.add(m);
-    B.shards.push({ m, v: new THREE.Vector3(Math.cos(a) * rnd(5, 25), rnd(-5, 5), Math.sin(a) * rnd(5, 25)), w: new THREE.Vector3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2)) }); }
+    B.shards.push({ m, v: new THREE.Vector3(Math.cos(a) * rnd(3, 10), rnd(-2, 2), Math.sin(a) * rnd(3, 10)), w: new THREE.Vector3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2)) }); }
 }
 function bossHP() { if (!boss) return 0; let d = boss.dmg; for (const pr of others) { const b = pr.presence && pr.presence.boss; if (b && b.id === boss.id) d += clamp(+b.dmg || 0, 0, BOSS_MAX); } return Math.max(0, BOSS_MAX - d); }
 function bossHud() { if (!boss) return; $('bossfill').style.width = (bossHP() / BOSS_MAX * 100).toFixed(1) + '%'; $('bossname').textContent = boss.kind === 'mech' ? '🤖 기계 거신' : boss.form2 ? '💀 마왕 · 해골뱀 형태' : '👹 거인 마왕'; }
@@ -1170,7 +1193,7 @@ function updateBoss(dt) {
   if (!boss) return; const B = boss, g = B.g, U = g.userData; B.t += dt;
   U.rings.forEach((m, i) => m.rotateZ(dt * (i % 2 ? -.35 : .45)));
   if (U.tents) animTentacles(U, B.t);
-  for (let i = B.shards.length - 1; i >= 0; i--) { const s = B.shards[i]; s.v.y -= 40 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.w.x * dt; s.m.rotation.y += s.w.y * dt;
+  for (let i = B.shards.length - 1; i >= 0; i--) { const s = B.shards[i]; s.v.y = Math.max(s.v.y - 12 * dt, -16); s.v.x += Math.sin(time * 2 + i) * 6 * dt; s.m.position.addScaledVector(s.v, dt);   // 종이처럼 팔랑팔랑 s.m.rotation.x += s.w.x * dt; s.m.rotation.y += s.w.y * dt;
     s.m.material.opacity = Math.max(0, Math.min(1, s.m.position.y / 60)); if (s.m.position.y < 0) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); B.shards.splice(i, 1); } }
   const ep = U.head.getWorldPosition(_t2);
   if (Math.random() < .7) spark(_t1.copy(ep).add(_v.set(rnd(-14, 14), rnd(0, 16), rnd(-8, 8))), _v2.set(rnd(-4, 4), rnd(14, 26), rnd(-4, 4)), Math.random() < .5 ? 0xff5a10 : 0xffb030, 1.3, -3);   // 머리 위 불길
@@ -1185,12 +1208,12 @@ function updateBoss(dt) {
       A.sh.scale.y = 1 + (2.25 * k) * (1 - grip * .35) * (1 - out);
       A.sh.rotation.set(-.3 * k * (1 - out) + Math.sin(t * 3 + side) * .06 * k, 0, side * (.18 + .3 * grip) * (1 - out));
       A.el.rotation.x = -(1.1 * (1 - k) + .25) * (1 - out) + Math.sin(t * 4 + side) * .12 * k * (1 - out);   // 팔꿈치를 굽혔다 펴며 더듬듯이
-      if (k > .98 && !A.inDone) { A.inDone = 1; const hp = A.hand.getWorldPosition(new THREE.Vector3()); impact(3); shake = 1.6; sfx.boom(1.4); screenShatter(); crackle(hp, 60, 7, 0xff5040); burst(hp, 120, 40, 0xff4020, 1.2); say(side > 0 ? '🖐 한 손이 하늘을 찢고 나온다…' : '🖐 또 한 손…!', '#ff6060'); } };
+      if (k > .98 && !A.inDone) { A.inDone = 1; const hp = A.hand.getWorldPosition(new THREE.Vector3()); impact(2); shake = 1.2; sfx.boom(1.4); crackle(hp, 60, 7, 0xff5040); burst(hp, 120, 40, 0xff4020, 1.2); say(side > 0 ? '🖐 한 손이 하늘을 찢고 나온다…' : '🖐 또 한 손…!', '#ff6060'); } };
     armIn(R, 1.0, -1); armIn(L, 2.4, 1);
     g.position.x = 0; g.position.z = -100;
     if (t < 3.9) g.position.y = 600; else if (t < 5.0) g.position.y = 600 - ss(3.9, 5.0, t) * 190;   // 손으로 틈을 잡고 몸을 끌어내려요
     else { const k = Math.min(1, (t - 5.0) / 1.4); g.position.y = 410 + (BOSS_HOME.y - 410) * k * k; }
-    if (t > 6.4) { B.phase = 'fight'; R.sh.scale.y = L.sh.scale.y = 1; R.sh.rotation.set(0, 0, 0); L.sh.rotation.set(0, 0, 0); impact(5); shake = 2.6; slowmo = .4; sfx.boom(2); screenShatter(); shockRing(_t1.set(0, 4, -100), 300, 0xff3030);
+    if (t > 6.4) { B.phase = 'fight'; R.sh.scale.y = L.sh.scale.y = 1; R.sh.rotation.set(0, 0, 0); L.sh.rotation.set(0, 0, 0); impact(4); shake = 2.2; slowmo = .4; sfx.boom(2); shockRing(_t1.set(0, 4, -100), 300, 0xff3030);
       crater(_t1.set(0, 0, -80), 26, 6); burst(_t1.set(0, 10, -90), 300, 50, 0xff6030, 1.5); boss.t0 = time; say(boss.kind === 'mech' ? '⚔️ 약점: 청록 눈 · 가슴 동력로' : '⚔️ 약점: 불타는 눈 · 가슴 용암 핵 · 등 뒤', '#ffb0b0'); }
     return;
   }
@@ -1722,7 +1745,9 @@ function cleaveDrawn(pts, pw) {
 
 
 function bossJoltUndo() { if (boss && boss.jo) boss.g.position.sub(boss.jo); }
-function bossJoltApply(raw) { if (!boss) return; const B = boss; B.jo = B.jo || new THREE.Vector3(); B.jolt = Math.max(0, (B.jolt || 0) - raw * .35);
+function bossJoltApply(raw) { if (!boss) return; const B = boss;
+  for (const F of B.g.userData.fingers || []) { const c = B.slamming ? 1 : B.phase === 'enter' ? .2 : .35 + .3 * Math.sin(time * 1.6 + F.i * .7 + F.s); F.f1.rotation.x = .25 + c * .7; F.f2.rotation.x = .3 + c * .9 + Math.sin(time * 2.3 + F.i) * .08; }   /* 손가락 마디가 쥐었다 폈다 */
+  B.jo = B.jo || new THREE.Vector3(); B.jolt = Math.max(0, (B.jolt || 0) - raw * .35);
   B.jo.set(rnd(-1, 1), rnd(-.4, .4), rnd(-1, 1)).multiplyScalar(B.jolt * BOSS_S * .5); B.g.position.add(B.jo); }   // 맞으면 몸이 움찔
 let lockT = 0, spotOn = false;
 function updateLock(raw) {   // 조준점이 적·마왕 위면 빨간 불, 화면에 보이는 적이 있으면 주황 테두리

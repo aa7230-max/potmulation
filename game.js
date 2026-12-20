@@ -405,6 +405,7 @@ const hero = createLineHero(THREE, 0x2b6cff, 'mage', 1.15); inkHero(hero); tooni
 let castGlowT = 0, boilT = 0, bossAuto = 0;   // 보스는 마법사를 모두 쓰러뜨리면 등장
 const handGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0x8fe6ff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 })); handGlow.scale.setScalar(2.2); scene.add(handGlow);
 scene.add(hero);
+let dashDirO = null;   /* 👍 엄지 방향으로 대시할 때 쓰는 방향 */
 const P = { pos: new THREE.Vector3(0, 3, 0), vel: new THREE.Vector3(), yaw: 0, pitch: -.15, dash: 0, knock: 0 };
 /* ---------- 🤸 곡예 동작: 대시 공중제비·옆돌기, 점프 플립, 슈퍼히어로 착지, 맞으면 회전하며 날아감, 잔상 ---------- */
 hero.userData.speedScale = 1.7; hero.userData.cadence = 1.1; hero.userData.runStyle = 1.25;   // 땅에서 영상처럼 크게 뛰어요
@@ -721,7 +722,7 @@ function updateAim() {
   if (handCam.on && handCam.stable === 'pinky' && handCam.lookOff) { const dz = .035, f = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - dz), st = (dtS || 1 / 60) * CFG.sens;
     P.yaw -= f(handCam.lookOff.x) * 9 * st; P.pitch = clamp(P.pitch - f(handCam.lookOff.y) * 6 * st, -1.45, 1.35); }
   if (handCam.reachT) handCam.reachL = handCam.reachL ? handCam.reachL + (handCam.reachT - handCam.reachL) * .3 : handCam.reachT; else handCam.reachL = 0;   /* 거리 표시는 화면이 그려질 때마다 부드럽게 */
-  aimRay.setFromCamera(_ndc.set(0, fp ? 0 : .1), camera); aimRay.far = 420;
+  const hA = handCam.on && handCam.aimN && (charge.on || skc.key) ? handCam.aimN : null; aimRay.setFromCamera(_ndc.set(hA ? hA.x : 0, (fp ? 0 : .1) + (hA ? hA.y : 0)), camera); aimRay.far = 420;
   const camD = fp ? 0 : camera.position.distanceTo(P.pos) + 1;
   const h = aimRay.intersectObjects([...buildings, ground, ...bossHits()], false).find((x) => x.distance > camD);
   AIM.target = null; let far = h ? h.distance : 300;
@@ -733,13 +734,16 @@ function updateAim() {
   if (reachMark.visible) { reachMark.position.copy(AIM.point); reachMark.lookAt(camera.position); const pul = 1 + Math.sin(performance.now() * .012) * .08; reachMark.scale.setScalar((2 + handCam.reachL * .04) * pul); reachMark.rotation.z += .05;
     const gy = heightAt(AIM.point.x, AIM.point.z) + .3, hp = _t3.copy(P.pos).add(_v3.set(0, 1.4, 0)), ap = reachG.userData.beam.geometry.attributes.position, vp = reachG.userData.drop.geometry.attributes.position;   /* 🎯 손 → 목표 빛줄기 + 땅으로 내린 선 + 바닥 원 = 거리감 */
     ap.setXYZ(0, hp.x, hp.y, hp.z); ap.setXYZ(1, AIM.point.x, AIM.point.y, AIM.point.z); ap.needsUpdate = true; vp.setXYZ(0, AIM.point.x, AIM.point.y, AIM.point.z); vp.setXYZ(1, AIM.point.x, gy, AIM.point.z); vp.needsUpdate = true;
-    reachG.userData.ring.position.set(AIM.point.x, gy, AIM.point.z); reachG.userData.ring.scale.setScalar((2.5 + handCam.reachL * .05) * pul); }
+    reachG.userData.ring.position.set(AIM.point.x, gy, AIM.point.z); reachG.userData.ring.scale.setScalar((2.5 + handCam.reachL * .05) * pul);
+    const kf = clamp((handCam.reachL - 12) / 268, 0, 1), col = reachG.userData.col.setHSL(.36 - kf * .32, 1, .6); reachMark.material.color.copy(col); reachG.userData.ring.material.color.copy(col);   /* 가까우면 초록 → 멀수록 주황·빨강 */
+    const dp = reachG.userData.dots.geometry.attributes.position, n = dp.count; for (let i = 0; i < n; i++) { const u = ((i + (performance.now() * .0015) % 1) / n); dp.setXYZ(i, hp.x + (AIM.point.x - hp.x) * u, hp.y + (AIM.point.y - hp.y) * u, hp.z + (AIM.point.z - hp.z) * u); } dp.needsUpdate = true; reachG.userData.dots.material.color.copy(col); }   /* 손에서 목표까지 흘러가는 빛 알갱이 — 멀수록 작아 보여 거리가 느껴져요 */
   AIM.dir.copy(AIM.point).sub(_t3.copy(P.pos).add(_v3.set(0, 1.4, 0))).normalize();
 }
 const reachMark = new THREE.Mesh(new THREE.TorusGeometry(1, .08, 6, 40), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .85, depthTest: false, fog: false })); reachMark.visible = false; reachMark.renderOrder = 9;   /* 🎯 손으로 정한 공격 거리 표시 */
 const reachG = (() => { const g = new THREE.Group(), lm = new THREE.LineBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .55, depthTest: false, fog: false }), mkL = () => { const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)); const l = new THREE.Line(ge, lm); l.frustumCulled = false; l.renderOrder = 9; g.add(l); return l; };
   const ring = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 40), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false, fog: false })); ring.rotation.x = -Math.PI / 2; g.add(ring);
-  g.userData = { beam: mkL(), drop: mkL(), ring }; g.visible = false; return g; })();
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3)); const dots = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0x7dffb0, size: 1.1, sizeAttenuation: true, transparent: true, opacity: .9, depthTest: false, fog: false })); dots.frustumCulled = false; dots.renderOrder = 9; g.add(dots);
+  g.userData = { beam: mkL(), drop: mkL(), ring, dots, col: new THREE.Color() }; g.visible = false; return g; })();
 const _t3 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 function aimDir() { return AIM.dir.clone(); }
 function aimPoint(maxD = 120, minD = 12) {
@@ -1910,7 +1914,7 @@ function cast(key, src = '') {
   if (!started) return false;
   if (key === 'zolt') { zoltraak(); return true; }
   if (key === 'zoltc') { if (cd.zolt > 0) return false; say('⚡ 졸트라크 — 대폭발', '#fff2c0'); zoltCharged(1.3); return true; }
-  if (key === 'dash') { if (P.dash > 0) return false; P.dash = .35; acroOnDash(MV.lengthSq() > .01 ? _t2.copy(MV).setY(0).normalize() : _t2.copy(aimDir()).setY(0).normalize()); P.vel.addScaledVector(MV.lengthSq() > .01 ? _v.copy(MV).setY(0).normalize() : aimDir().setY(0).normalize(), 38); camKick = .8; sfx.whoosh(); return true; }
+  if (key === 'dash') { if (P.dash > 0) return false; P.dash = .35; const dd = dashDirO ? _t2.copy(dashDirO) : MV.lengthSq() > .01 ? _t2.copy(MV).setY(0).normalize() : _t2.copy(aimDir()).setY(0).normalize(); dashDirO = null; acroOnDash(dd.clone()); P.vel.addScaledVector(dd, 38); camKick = .8; sfx.whoosh(); return true; }
   const s = SK[key]; if (!s || !CASTERS[key]) return false;
   if (cd[key] > 0) { say(`${s.em} ${Math.ceil(cd[key])}초`, '#aaa'); return false; }
   cd[key] = domainOn ? s.cd * .3 : s.cd; CASTERS[key](); sendCast(key, _t1.copy(P.pos).add(_v.set(0, 1.4, 0)), aimDir()); if (src) say(`${s.em} ${src === 'full' ? '풀차지 ' : ''}${s.kr}`, src === 'full' ? '#ffe9a8' : '#fff'); return true;
@@ -2356,7 +2360,7 @@ $('hand').addEventListener('click', () => { sfx.init(); handCam.on ? handCamStop
    ☝️ 검지 = 졸트라크 · ✌️ 브이 = 날기 · 🤟 손가락 셋 = 베기(검지 끝으로 허공에 그린 모양대로) · 🖐 손가락 넷 = 블랙홀
    ✋ 다섯 = 결계 · 🤙 새끼손가락 = 시선 이동 · ✊ 주먹 = 차징, 펴면 발동 */
 const handCam = { sel: 'zolt', cut: null, sm: null, on: false, lm: null, video: null, cv: null, label: '', cand: '', candN: 0, stable: '', last: 0, pk: null, pts: null, sup: 0, busy: false };
-const GEST_KR = { fist: '✊ 차징', one: '☝️ 졸트라크 선택', two: '✌️ 날기', twodown: '🔻 내려가기', three: '🔥 불꽃 선택', four: '🖐 블랙홀 선택', five: '✋ 손 폄', ily: '🤟 결계', pinky: '🤙 시선', pinch: '👌 긋기', thumb: '👍 대시', '': '' };
+const GEST_KR = { fist: '✊ 차징', one: '☝️ 졸트라크 선택', two: '✌️ 날기', twodown: '🔻 내려가기', three: '🔥 불꽃 선택', four: '🖐 블랙홀 선택', five: '✋ 손 폄', ily: '🤟 결계', pinky: '🤙 시선', pinch: '👌 긋기', thumb_u: '👍 앞으로 대시', thumb_d: '👎 뒤로 대시', thumb_l: '👈 왼쪽 대시', thumb_r: '👉 오른쪽 대시', '': '' };
 const SEL_KR = { zolt: '졸트라크', blackhole: '블랙홀', fire: '불꽃' };
 async function handCamStart() {
   if (handCam.busy) return; handCam.busy = true; say('📷 손 인식을 준비하는 중…', '#dff4ff');
@@ -2380,7 +2384,7 @@ async function handCamStart() {
   } catch (e) { say(e && (e.name === 'NotAllowedError' || e.message === 'nocam') ? '📷 카메라를 쓸 수 없어요 — 앱 v1.2 이상이나 웹 주소에서 카메라를 허용해 주세요' : '📷 손 인식을 불러오지 못했어요', '#ffb0a0'); handCamStop(); }
   handCam.busy = false;
 }
-function handCamStop() { handCam.on = false; handCam.reachL = 0; handCam.reachT = 0; handCam.pending = false; const v = $('hvid'); if (v && v.srcObject) { v.srcObject.getTracks().forEach((t) => t.stop()); v.srcObject = null; } $('hcam').style.display = 'none'; $('hand').classList.remove('on'); handGesture('', null); held.up = false; }
+function handCamStop() { handCam.on = false; handCam.reachL = 0; handCam.reachT = 0; handCam.aimN = null; handCam.pending = false; const v = $('hvid'); if (v && v.srcObject) { v.srcObject.getTracks().forEach((t) => t.stop()); v.srcObject = null; } $('hcam').style.display = 'none'; $('hand').classList.remove('on'); handGesture('', null); held.up = false; }
 const fState = [false, false, false, false, false];
 function classifyHand(L, W) {
   const P3 = W || L, d = (a, b) => Math.hypot(P3[a].x - P3[b].x, P3[a].y - P3[b].y, P3[a].z - P3[b].z);
@@ -2393,7 +2397,8 @@ function classifyHand(L, W) {
   const [I, M, R, K] = fing, T = fState[4];
   const c = '' + +I + +M + +R + +K;
   if (c === '1100') return L[8].y > L[5].y && L[12].y > L[9].y ? 'twodown' : 'two';   /* 브이를 아래로 뒤집으면 내려가기 */
-  if (c === '0000' && T && L[4].y < L[3].y && L[3].y < L[2].y && L[4].y < L[5].y - (L[0].y - L[5].y) * .35 && Math.abs(L[4].x - L[2].x) < Math.abs(L[4].y - L[2].y) * .7) return 'thumb';   /* 👍 엄지가 확실히 위로 곧게 섰을 때만 */
+  if (c === '0000' && tb < 40 && d(2, 4) / palm > .55 && d(4, 5) / palm > .65) {   /* 엄지가 곧고 길게 뻗어 검지 뿌리에서 떨어져 있을 때 */ const vx = -(L[4].x - L[2].x), vy = L[4].y - L[2].y; if (Math.hypot(vx, vy) > Math.hypot(L[5].x - L[17].x, L[5].y - L[17].y) * .55)   /* 👍 엄지만 곧게 쭉 — 가리키는 방향으로 대시 */
+    return Math.abs(vx) > Math.abs(vy) * 1.2 ? (vx > 0 ? 'thumb_r' : 'thumb_l') : Math.abs(vy) > Math.abs(vx) * 1.2 ? (vy < 0 ? 'thumb_u' : 'thumb_d') : ''; }
   if (K && !I && !M) return 'pinky';   /* 🤙 새끼손가락 (약지가 살짝 따라 올라와도 인정) */
   return c === '0000' ? 'fist' : c === '1000' ? 'one' : c === '1110' ? 'three' : c === '1111' ? (T ? 'five' : 'four') : c === '1001' ? (T ? 'ily' : '') : c === '0001' ? 'pinky' : '';
 }
@@ -2423,7 +2428,7 @@ function handProcess(L, W, ts) {
   if (L && started && P.down <= 0 && !(handCam.stable === 'fist' && (charge.on || skc.key)) && isPinch(L, W)) { handCutStart(L, W); drawHand(L); return; }   /* 👌 엄지·검지를 붙이면 바로 베기 긋기 시작 */
   const g = L ? classifyHand(L, W) : '';
   if (g === handCam.cand) handCam.candN++; else { handCam.cand = g; handCam.candN = 1; }
-  const need = g === 'thumb' ? 5 : 2;   /* 👍는 조금 더 오래 보여야 (다른 동작으로 넘어가는 순간과 안 겹치게) */
+  const need = g.startsWith('thumb') ? 4 : 2;   /* 👍는 조금 더 오래 보여야 (다른 동작으로 넘어가는 순간과 안 겹치게) */
   if (handCam.candN >= need && g !== handCam.stable) handGesture(g, L);   // 같은 모양이 2번 연속이면 바로 (빠르게, 그래도 한 번 튀는 건 걸러요)
   else if (L) handHold(handCam.stable, L, W);
   drawHand(L);
@@ -2435,13 +2440,15 @@ function handGesture(g, L) {
   const prev = handCam.stable; handCam.stable = g; handCam.pk = null; handCam.sm = null; const now = performance.now();
   if (handCam.cut) return;   // 베기 긋는 중에는 다른 동작으로 안 바뀌어요
   if (prev === 'pinky') { handCam.anchor = null; handCam.lookOff = null; }
-  if (prev === 'fist') { handCam.fistT = now; if (handCam.sel === 'zolt' && charge.on) chargeEnd(); else if (skc.key) skillChargeEnd(); handCam.reachL = 0; handCam.reachT = 0; handCam.s0 = 0; }   // ✊ 주먹을 펴야만 공격이 나가요 (그때 잰 거리로)
+  if (prev === 'fist') { handCam.fistT = now; if (handCam.sel === 'zolt' && charge.on) chargeEnd(); else if (skc.key) skillChargeEnd(); handCam.reachL = 0; handCam.reachT = 0; handCam.s0 = 0; handCam.aimN = null; handCam.fa = null; }   // ✊ 주먹을 펴야만 공격이 나가요 (그때 잰 거리로)
   if (prev === 'two') held.up = false;
   if (prev === 'twodown') held.down = false;
   if (!g || !started || P.down > 0) return;
   if (g === 'one' || g === 'four' || g === 'three') { const k = g === 'one' ? 'zolt' : g === 'four' ? 'blackhole' : 'fire'; if (handCam.sel !== k) { handCam.sel = k; say(`${g === 'one' ? '☝️' : g === 'four' ? '🖐' : '🔥'} ${SEL_KR[k]} 선택 — ✊ 주먹으로 모았다가 손을 펴면 발동`, '#dff4ff'); sfx.whoosh(); } return; }
-  if (g === 'thumb') { if (now - (handCam.dashT || 0) > 600 && now - (handCam.fistT || 0) > 500 && !charge.on && !skc.key) { handCam.dashT = now; cast('dash'); } return; }
-  if (g === 'fist') { handCam.s0 = L ? handSize(L) : 0; handCam.reachL = 0; handCam.reachT = 0; handCam.szF = {}; if (handCam.sel === 'zolt') chargeStart(); else if (cd[handCam.sel] <= 0) skillChargeStart(handCam.sel); else say(`⏳ ${SEL_KR[handCam.sel]} 재사용 대기`, '#ccc'); return; }
+  if (g.startsWith('thumb')) { if (now - (handCam.dashT || 0) > 450 && now - (handCam.fistT || 0) > 500 && !charge.on && !skc.key) { handCam.dashT = now;
+      const f = aimDir().setY(0).normalize(), r = new THREE.Vector3(-f.z, 0, f.x), dir = g === 'thumb_u' ? f : g === 'thumb_d' ? f.clone().negate() : g === 'thumb_r' ? r : r.clone().negate();
+      dashDirO = dir.normalize(); cast('dash'); } return; }
+  if (g === 'fist') { handCam.s0 = L ? handSize(L) : 0; handCam.reachL = 0; handCam.reachT = 0; handCam.szF = {}; handCam.fa = L ? { x: 1 - L[9].x, y: L[9].y } : null; handCam.fx = {}; handCam.fy = {}; handCam.aimN = null; if (handCam.sel === 'zolt') chargeStart(); else if (cd[handCam.sel] <= 0) skillChargeStart(handCam.sel); else say(`⏳ ${SEL_KR[handCam.sel]} 재사용 대기`, '#ccc'); return; }
   if (g === 'two') { held.up = true; P.hover = true; return; }
   if (g === 'twodown') { held.down = true; return; }
   if (g === 'ily') { if (now - (handCam.barT || 0) > 1200) { handCam.barT = now; cast('barrier', 'hand'); } return; }
@@ -2466,7 +2473,8 @@ function handCut(L, W) {
   if (pinchRatio(L, W) > .5) { slashWin.pw = C.pw; slashDraw.id = null; handCam.cut = null; handCam.stable = ''; handCam.candN = 0; }   // 손가락을 떼면 그린 모양대로 발사
 }
 function handHold(g, L, W) {
-  if (g === 'fist' && handCam.s0 && (charge.on || skc.key)) { handCam.szF = handCam.szF || {}; const sz = oneEuro(handCam.szF, handSize(L), performance.now(), 2, 8), r = handCam.s0 / Math.max(.02, sz); handCam.reachT = clamp(50 * Math.pow(r, 2.6), 12, 280); }   /* 주먹을 뒤로 빼면(손이 작아지면) 멀리, 앞으로 내밀면 가까이 */
+  if (g === 'fist' && handCam.s0 && (charge.on || skc.key)) { handCam.szF = handCam.szF || {}; const sz = oneEuro(handCam.szF, handSize(L), performance.now(), 2, 8), r = handCam.s0 / Math.max(.02, sz); handCam.reachT = clamp(50 * Math.pow(r, 2.6), 12, 280);
+    if (handCam.fa) { const t = performance.now(), x = oneEuro(handCam.fx, 1 - L[9].x, t, 1.5, .8), y = oneEuro(handCam.fy, L[9].y, t, 1.5, .8); handCam.aimN = { x: clamp((x - handCam.fa.x) * 2.6, -.92, .92), y: clamp(-(y - handCam.fa.y) * 2.6, -.85, .85) }; } }   /* ✊ 모은 채 주먹을 옮기면 공격 방향이 따라가요 */   /* 주먹을 뒤로 빼면(손이 작아지면) 멀리, 앞으로 내밀면 가까이 */
   if (g === 'pinky') { const t = performance.now(); handCam.pf = handCam.pf || { x: {}, y: {} }; const x = oneEuro(handCam.pf.x, 1 - L[20].x, t, 1.2, .5), y = oneEuro(handCam.pf.y, L[20].y, t, 1.2, .5);
     if (!handCam.anchor) { handCam.anchor = { x, y }; handCam.pf2 = { x, y }; }
     P.yaw -= (x - handCam.pf2.x) * 2.2 * CFG.sens; P.pitch = clamp(P.pitch - (y - handCam.pf2.y) * 1.8 * CFG.sens, -1.45, 1.35); handCam.pf2 = { x, y };   /* 움직인 만큼 바로 */
@@ -2649,7 +2657,7 @@ function tick() {
     camera.lookAt(_t2.copy(P.pos).add(_v.set(0, 2.2, 0)).addScaledVector(BACK, -6));
   }
   camKick *= Math.pow(.01, raw); hero.visible = !fp; if (fp) trail.visible = false;
-  const fovT = scope ? 22 : (P.dash > 0 ? 92 : 70 + Math.min(10, P.vel.length() * .2)) + fovPunch; fovPunch *= Math.pow(.05, raw); camera.fov += (fovT - camera.fov) * Math.min(1, raw * 6); camera.updateProjectionMatrix();
+  const fovT = scope ? 22 : (P.dash > 0 ? 92 : 70 + Math.min(10, P.vel.length() * .2)) + fovPunch - (handCam.on && handCam.reachL ? clamp((handCam.reachL - 40) / 240, -.15, 1) * 16 : 0);   /* 멀리 겨눌수록 살짝 당겨 보여요 */ fovPunch *= Math.pow(.05, raw); camera.fov += (fovT - camera.fov) * Math.min(1, raw * 6); camera.updateProjectionMatrix();
   if (shake > 0) { camera.position.add(_v.set(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake, rnd(-.5, .5) * shake)); shake = Math.max(0, shake - raw * 2.5); }
   sun.position.copy(P.pos).add(_v.set(40, 80, 25)); sun.target.position.copy(P.pos);
 

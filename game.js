@@ -180,6 +180,21 @@ function crater(at, radius, depth, debris = true, swirl = 0, burn = 1) {
     for (let i = 0; i < Math.min(8, radius * .6); i++) puff(_t1.set(at.x + rnd(-1, 1) * radius * .7, heightAt(at.x, at.z) + rnd(1, 3), at.z + rnd(-1, 1) * radius * .7), radius * .55 + 3, 0xa7a49c, 2.4);
   }
   if (depth) for (const c of chunks) if (Math.hypot(c.p.x - at.x, c.p.z - at.z) < radius * 1.4) c.rest = 0;
+  if (debris && depth && P.pos.y - heightAt(P.pos.x, P.pos.z) > 35 && performance.now() - skyQuakeT > 260) skyQuake(at.clone(), radius, depth);
+}
+let skyQuakeT = 0;
+function skyQuake(at, R, depth) {   // 🌋 하늘에서 내리꽂은 공격: 땅이 물결치듯 솟고, 바위가 둥글게 터져 오르고, 갈라진 틈이 빛나고, 가장자리가 차례로 무너져요
+  skyQuakeT = performance.now(); const gy = heightAt(at.x, at.z), RR = Math.min(34, R * 1.6 + 4), alt = clamp((P.pos.y - gy) / 120, .3, 1);
+  shake = Math.max(shake, .9 + alt); impact(2 + alt * 2); fovPunch = Math.max(fovPunch, 6 * alt); sfx.boom(1.2 + alt);
+  shockRing(_t1.set(at.x, gy + .6, at.z), RR * 3.2, 0xe8d8b8); shockRing(_t1.set(at.x, gy + .4, at.z), RR * 1.8, 0xffa040);
+  crackle(_t1.set(at.x, gy + .5, at.z), RR * 1.3, isTouch ? 5 : 8, 0xffa040);   /* 빛나는 균열 */
+  const n = isTouch ? 18 : 28; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(-.15, .15), r = RR * rnd(.55, 1.05), x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r;   /* 바위 고리가 하늘로 */
+    addChunk(_t1.set(x, heightAt(x, z) + .5, z), _t2.set(Math.cos(a) * rnd(8, 18), rnd(22, 42) * (.7 + alt * .5), Math.sin(a) * rnd(8, 18)), rnd(.8, 2.4), GROUND_COL); }
+  for (let i = 0; i < (isTouch ? 6 : 10); i++) { const a = rnd(0, 6.283), r = RR * rnd(.9, 1.4); puff(_t1.set(at.x + Math.cos(a) * r, gy + rnd(2, 6), at.z + Math.sin(a) * r), RR * .5 + 5, 0xb8ae9c, 3); }   /* 흙먼지 벽 */
+  let k = 0; const wave = () => { k++; const rr = RR * (.5 + k * .35); for (let i = 0; i < 3; i++) { const a = rnd(0, 6.283), x = at.x + Math.cos(a) * rr, z = at.z + Math.sin(a) * rr; if (Math.abs(x) < 148 && Math.abs(z) < 148) crater(_t1.set(x, 0, z), rnd(4, 7) + k, depth * .45, false); }
+    for (const b of [...buildings]) { const d = Math.hypot(b.position.x - at.x, b.position.z - at.z); if (d < rr + 6 && d > rr - 10 && Math.random() < .5) shatter(b, b.position.clone(), 24); }
+    shake = Math.max(shake, .5); if (k < 3) setTimeout(wave, 170); };   /* 가장자리가 차례로 무너지며 퍼져요 */
+  if (Math.abs(at.x) < 148 && Math.abs(at.z) < 148) { crater(at, RR, depth * .55, false); setTimeout(wave, 140); }
 }
 const scorch = (at, R) => crater(at, R, 0, false, 0, .12);
 
@@ -734,19 +749,26 @@ function updateAim() {
   if (handCam.on && handCam.reachL) { AIM.target = null; AIM.point.copy(aimRay.ray.origin).addScaledVector(aimRay.ray.direction, camD + handCam.reachL); const gy = heightAt(AIM.point.x, AIM.point.z) + .5; if (AIM.point.y < gy) AIM.point.y = gy; }
   if (!reachMark.parent) scene.add(reachMark, reachG); reachMark.visible = reachG.visible = !!(handCam.on && handCam.reachL);
   if (reachMark.visible) { reachMark.position.copy(AIM.point); reachMark.lookAt(camera.position); const pul = 1 + Math.sin(performance.now() * .012) * .08; reachMark.scale.setScalar((2 + handCam.reachL * .04) * pul); reachMark.rotation.z += .05;
-    const gy = heightAt(AIM.point.x, AIM.point.z) + .3, hp = _t3.copy(P.pos).add(_v3.set(0, 1.4, 0)), ap = reachG.userData.beam.geometry.attributes.position, vp = reachG.userData.drop.geometry.attributes.position;   /* 🎯 손 → 목표 빛줄기 + 땅으로 내린 선 + 바닥 원 = 거리감 */
+    const gy = heightAt(AIM.point.x, AIM.point.z) + .3, hp = _t3.copy(P.pos).add(_v3.set(0, 1.6, 0)).addScaledVector(_v.copy(AIM.point).sub(P.pos).normalize(), 4.5),   /* 캐릭터 몸 앞에서 시작해 몸과 안 겹쳐요 */ ap = reachG.userData.beam.geometry.attributes.position, vp = reachG.userData.drop.geometry.attributes.position;   /* 🎯 손 → 목표 빛줄기 + 땅으로 내린 선 + 바닥 원 = 거리감 */
     const arcH = Math.min(40, hp.distanceTo(AIM.point) * .18), arc = (u, o) => o.set(hp.x + (AIM.point.x - hp.x) * u, hp.y + (AIM.point.y - hp.y) * u + Math.sin(u * Math.PI) * arcH, hp.z + (AIM.point.z - hp.z) * u);   /* 손에서 목표까지 부드러운 포물선 */
-    for (let i = 0; i < ap.count; i++) { arc(i / (ap.count - 1), _t2); ap.setXYZ(i, _t2.x, _t2.y, _t2.z); } ap.needsUpdate = true; vp.setXYZ(0, AIM.point.x, AIM.point.y, AIM.point.z); vp.setXYZ(1, AIM.point.x, gy, AIM.point.z); vp.needsUpdate = true;
+    { const U = reachG.userData, rp = U.ribbon.geometry.attributes.position, N = U.RN, w = .2 + handCam.reachL * .0022, nx = new THREE.Vector3(), cd = _v.copy(camera.position);
+      for (let i = 0; i < N; i++) { const u = i / (N - 1); arc(u, _t2); arc(Math.min(1, u + .02), nx).sub(_t2); const side = nx.cross(_t1.copy(cd).sub(_t2)).normalize().multiplyScalar(w); rp.setXYZ(i * 2, _t2.x + side.x, _t2.y + side.y, _t2.z + side.z); rp.setXYZ(i * 2 + 1, _t2.x - side.x, _t2.y - side.y, _t2.z - side.z); }
+      rp.needsUpdate = true; } vp.setXYZ(0, AIM.point.x, AIM.point.y, AIM.point.z); vp.setXYZ(1, AIM.point.x, gy, AIM.point.z); vp.needsUpdate = true;
     reachG.userData.ring.position.set(AIM.point.x, gy, AIM.point.z); reachG.userData.ring.scale.setScalar((2.5 + handCam.reachL * .05) * pul);
     const kf = clamp((handCam.reachL - 12) / 268, 0, 1), col = reachG.userData.col.setHSL(.36 - kf * .32, 1, .6); reachMark.material.color.copy(col); reachG.userData.ring.material.color.copy(col);   /* 가까우면 초록 → 멀수록 주황·빨강 */
-    const dp = reachG.userData.dots.geometry.attributes.position, n = dp.count; for (let i = 0; i < n; i++) { arc((i + (performance.now() * .0015) % 1) / n, _t2); dp.setXYZ(i, _t2.x, _t2.y, _t2.z); } dp.needsUpdate = true; reachG.userData.dots.material.color.copy(col); }   /* 손에서 목표까지 흘러가는 빛 알갱이 — 멀수록 작아 보여 거리가 느껴져요 */
+    const dp = reachG.userData.dots.geometry.attributes.position, n = dp.count; for (let i = 0; i < n; i++) { arc((i + (performance.now() * .0015) % 1) / n, _t2); dp.setXYZ(i, _t2.x, _t2.y, _t2.z); } dp.needsUpdate = true; reachG.userData.dots.material.color.copy(col); reachG.userData.ribbon.material.uniforms.uC.value.copy(col); }   /* 손에서 목표까지 흘러가는 빛 알갱이 — 멀수록 작아 보여 거리가 느껴져요 */
   AIM.dir.copy(AIM.point).sub(_t3.copy(P.pos).add(_v3.set(0, 1.4, 0))).normalize();
 }
 const reachMark = new THREE.Mesh(new THREE.TorusGeometry(1, .06, 6, 40), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .5, depthTest: false, fog: false })); reachMark.visible = false; reachMark.renderOrder = 9;   /* 🎯 손으로 정한 공격 거리 표시 */
 const reachG = (() => { const g = new THREE.Group(), lm = new THREE.LineBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .28, depthTest: false, fog: false }), mkL = (n = 2) => { const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const l = new THREE.Line(ge, lm); l.frustumCulled = false; l.renderOrder = 9; g.add(l); return l; };
   const ring = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 40), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false, fog: false })); ring.rotation.x = -Math.PI / 2; g.add(ring);
-  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3)); const dots = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0x7dffb0, size: 1, sizeAttenuation: true, transparent: true, opacity: .5, depthTest: false, fog: false })); dots.frustumCulled = false; dots.renderOrder = 9; g.add(dots);
-  g.userData = { beam: mkL(32), drop: mkL(), ring, dots, col: new THREE.Color() }; g.visible = false; return g; })();
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14 * 3), 3)); const dots = new THREE.Points(dg, new THREE.PointsMaterial({ map: softTex, color: 0x7dffb0, size: 1.6, sizeAttenuation: true, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); dots.frustumCulled = false; dots.renderOrder = 9; g.add(dots);   /* 동그란 빛 알갱이 */
+  const RN = 40, rg = new THREE.BufferGeometry(), ra = new Float32Array(RN * 2), idx = []; rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RN * 6), 3)); for (let i = 0; i < RN; i++) { const u = i / (RN - 1); ra[i * 2] = ra[i * 2 + 1] = Math.pow(Math.sin(u * Math.PI), .6) * (.35 + .65 * u); } rg.setAttribute('a', new THREE.BufferAttribute(ra, 1));
+  for (let i = 0; i < RN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } rg.setIndex(idx);
+  const ribbon = new THREE.Mesh(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(0x7dffb0) } },
+    vertexShader: 'attribute float a; varying float va; void main(){ va = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform vec3 uC; varying float va; void main(){ gl_FragColor = vec4(uC, va * .55); }' })); ribbon.frustumCulled = false; ribbon.renderOrder = 8; g.add(ribbon);   /* 양 끝이 가늘고 흐려지는 깔끔한 추적선 */
+  g.userData = { beam: mkL(2), drop: mkL(), ring, dots, ribbon, RN, col: new THREE.Color() }; g.userData.beam.visible = false; g.visible = false; return g; })();
 const _t3 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 function aimDir() { return AIM.dir.clone(); }
 function aimPoint(maxD = 120, minD = 12) {
@@ -2690,4 +2712,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

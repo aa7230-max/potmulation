@@ -15,12 +15,14 @@ self.onmessage = async (e) => {
       try { lm = await mk(dlg); } catch (err) { dlg = 'CPU'; lm = await mk('CPU'); }
       self.postMessage({ type: 'ready', dlg });
     } catch (err) { self.postMessage({ type: 'error', msg: String(err && err.message || err) }); }
-  } else if (m.type === 'swap') {
-    try { const n = await mk('CPU'); try { lm.close(); } catch (er) {} lm = n; dlg = 'CPU'; self.postMessage({ type: 'swapped', dlg }); } catch (err) {}
+  } else if (m.type === 'swap') {   // 위임 방식 바꾸기 (기본 CPU, 속도 비교 후 GPU로 돌아갈 수도 있어요)
+    const to = m.to || 'CPU';
+    try { const n = await mk(to); try { lm.close(); } catch (er) {} lm = n; dlg = to; self.postMessage({ type: 'swapped', dlg }); } catch (err) { self.postMessage({ type: 'swapped', dlg }); }
   } else if (m.type === 'frame') {
-    let r = null;
+    let r = null; const t0 = performance.now();
     try { if (lm) r = lm.detectForVideo(m.bmp, m.ts); } catch (err) {}
+    const ms = performance.now() - t0;   // 한 장 인식에 걸린 시간 — 더 빠른 방식을 고르는 데 써요
     try { m.bmp.close(); } catch (er) {}
-    self.postMessage({ type: 'res', ts: m.ts, L: (r && r.landmarks && r.landmarks[0]) || null, W: (r && r.worldLandmarks && r.worldLandmarks[0]) || null });
+    self.postMessage({ type: 'res', ms, ts: m.ts, L: (r && r.landmarks && r.landmarks[0]) || null, W: (r && r.worldLandmarks && r.worldLandmarks[0]) || null });
   }
 };

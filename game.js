@@ -301,7 +301,7 @@ function shatter(b, origin, power) {
 }
 let splashBudget = 0;
 function splash(p, s = 1) { burst(p, 8 + s * 6, 7, 0xdff4ff, .7, 14); if (Math.random() < .5) puff(p, 2 + s * 1.5, 0xffffff, .8); }
-function supportH(x, z) { let h = heightAt(x, z); for (const b of buildings) { const u = b.userData; if (Math.abs(x - b.position.x) < u.w / 2 + .8 && Math.abs(z - b.position.z) < u.d / 2 + .8) h = Math.max(h, b.position.y + u.h / 2); } return h; }
+function supportH(x, z, y) { let h = heightAt(x, z); for (const b of buildings) { const u = b.userData, top = b.position.y + u.h / 2; if (y !== undefined && y < top - 1.2) continue;   /* 발이 지붕 높이 근처일 때만 지붕을 딛어요 (벽 앞에서 순간이동 금지) */ if (Math.abs(x - b.position.x) < u.w / 2 + .3 && Math.abs(z - b.position.z) < u.d / 2 + .3) h = Math.max(h, top); } return h; }
 function collideBuildings() {   // 캐릭터는 건물 속으로 못 들어가요 (부딪히면 밀려나고, 아주 빠르면 부숴요)
   for (const b of buildings) { const u = b.userData, lp = _v.copy(P.pos).sub(b.position); lp.y += 1;
     const hx = u.w / 2 + .75, hy = u.h / 2 + 1, hz = u.d / 2 + .75;
@@ -439,7 +439,7 @@ function spawnAfter(op = .38) { const G = afterImgs[afterHead]; afterHead = (aft
   for (let i = 0; i < heroNodes.length && i < G.nodes.length; i++) { const a = heroNodes[i], b = G.nodes[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
   G.g.visible = true; G.t = 0; G.op = op; }
 function updateAcro(dt) {
-  const sup = supportH(P.pos.x, P.pos.z);
+  const sup = supportH(P.pos.x, P.pos.z, P.pos.y);
   const alt = P.pos.y - sup, hsp = Math.hypot(P.vel.x, P.vel.z); hero.userData.alt = alt;   // 지붕 위에 서 있어도 땅으로 쳐요
   // 슈퍼히어로 착지: 빠르게 떨어지다 땅에 닿으면 한쪽 무릎 꿇고 쿵
   if (ACR.prevVy < -22 && P.vel.y > -4) { ACR.sink = 1; impact(1); shake = Math.max(shake, .5); sfx.boom(.5); shockRing(_t1.copy(P.pos).setY(heightAt(P.pos.x, P.pos.z)), 10, 0xdfe8ff); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; puff(_t1.set(P.pos.x + Math.cos(a) * 1.5, heightAt(P.pos.x, P.pos.z) + .4, P.pos.z + Math.sin(a) * 1.5), rnd(2, 3.5), 0xb8b0a4, 1.2); } }
@@ -1194,7 +1194,7 @@ function bossWalk(B, dt) {
   const prev = B.wph || 0; B.wph = prev + speed * dt / stride * Math.PI;
   U.legs.forEach((L, i) => { const ph = B.wph + i * Math.PI, sw = Math.sin(ph) * .32 * B.walkK, lift = Math.max(0, Math.cos(ph)) * B.walkK;
     L.hip.rotation.x = -.12 - sw * 1.25; L.knee.rotation.x = .3 + lift * 1.25; L.foot.rotation.x = -.15 + sw * .7 - lift * .45; });
-  U.arms.forEach((a, i) => { const ph = B.wph + (i ? 0 : Math.PI); const kf = Math.min(1, dt * 6); a.sh.rotation.x += (Math.sin(ph) * .55 * B.walkK - .15 - a.sh.rotation.x) * kf; a.sh.rotation.y *= 1 - kf; a.sh.rotation.z += ((i ? -1 : 1) * (.28 + Math.abs(Math.sin(ph)) * .08) - a.sh.rotation.z) * kf; a.el.rotation.x += (-.45 - Math.max(0, Math.sin(ph - .7)) * .85 * B.walkK - a.el.rotation.x) * kf; });
+  U.arms.forEach((a, i) => { const ph = B.wph + (i ? 0 : Math.PI); const kf = Math.min(1, dt * 6); a.sh.rotation.x += (Math.sin(ph) * .85 * B.walkK - .2 - a.sh.rotation.x) * kf; a.sh.rotation.y *= 1 - kf; a.sh.rotation.z += ((i ? -1 : 1) * (.28 + Math.abs(Math.sin(ph)) * .08) - a.sh.rotation.z) * kf; a.el.rotation.x += (-.5 - Math.max(0, Math.sin(ph - .7)) * 1.2 * B.walkK - a.el.rotation.x) * kf; });
   g.position.y = BOSS_HOME.y - Math.abs(Math.sin(B.wph)) * 6 * B.walkK + 4 * B.walkK;   // 걸음마다 몸이 오르내려요
   g.rotation.z = Math.sin(B.wph) * .05 * B.walkK;
   if (Math.floor(prev / Math.PI) !== Math.floor(B.wph / Math.PI)) {   // 발이 땅에 닿는 순간
@@ -1426,12 +1426,12 @@ function updateBoss(dt) {
   }
   B.tear.scale.x = Math.max(.01, B.tear.scale.x - dt * .25);
   g.position.y = BOSS_HOME.y + Math.sin(B.t * .5) * 2; { const want = Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z); B.yaw = B.yaw ?? want; let d = want - B.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); B.yaw += clamp(d, -.32 * dt, .32 * dt); g.rotation.y = B.yaw; }   // 천천히 돌아서 등 뒤로 파고들 수 있어요
-  const walking = U.arms && U.legs && !B.slamming && bossWalk(B, dt);   // 멀면 무겁게 걸어와요
+  const walking = U.arms && U.legs && !B.slamming && !(B.crip > 0) && bossWalk(B, dt);   // 멀면 무겁게 걸어와요
   if (!walking && U.arms && !B.slamming) { const pd = Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z), reach = pd < 150, kf = Math.min(1, dt * 4);
     U.arms.forEach((a, i) => { const s = i ? -1 : 1, w = B.t * .9 + i * Math.PI;
-      const tx = reach ? -2.0 + (i ? -1 : 1) * Math.sin(B.t * 1.3 + i) * .5 : Math.sin(w) * .5 - .15;   /* 가까우면 두 팔을 들어 번갈아 움켜쥐려 해요 */
-      const tz = s * (reach ? .32 + Math.sin(B.t * .9 + i) * .12 : .38 + Math.sin(B.t * .6 + i) * .22), te = reach ? -.55 + Math.sin(B.t * 1.7 + i * 2) * .35 : -.3 - Math.max(0, Math.sin(w - .7)) * .7;   /* 팔꿈치는 한 박자 늦게 */
-      a.sh.rotation.x += (tx - a.sh.rotation.x) * kf; a.sh.rotation.y += (0 - a.sh.rotation.y) * kf; a.sh.rotation.z += (tz - a.sh.rotation.z) * kf; a.sh.scale.lerp(_v.set(1, 1, 1), kf); a.el.rotation.x += (te - a.el.rotation.x) * Math.min(1, dt * 5); }); }
+      const tx = reach ? -1.9 + (i ? -1 : 1) * Math.sin(B.t * 1.6 + i) * .95 : Math.sin(w * 1.3) * .95 - .25;   /* 팔을 크게 휘저어요 */   /* 가까우면 두 팔을 들어 번갈아 움켜쥐려 해요 */
+      const tz = s * (reach ? .45 + Math.sin(B.t * 1.1 + i) * .35 : .5 + Math.sin(B.t * .8 + i) * .4), te = reach ? -.7 + Math.sin(B.t * 2.1 + i * 2) * .6 : -.4 - Math.max(0, Math.sin(w * 1.3 - .7)) * 1.1;   /* 팔꿈치는 한 박자 늦게 */
+      a.sh.rotation.x += (tx - a.sh.rotation.x) * kf; a.sh.rotation.y += (s * Math.sin(B.t * 1.2 + i * 1.7) * .45 - a.sh.rotation.y) * kf; a.sh.rotation.z += (tz - a.sh.rotation.z) * kf; a.sh.scale.lerp(_v.set(1, 1, 1), kf); a.el.rotation.x += (te - a.el.rotation.x) * Math.min(1, dt * 5); }); }
   if (U.head && B.phase === 'fight') { const wy = clamp(Math.atan2(Math.sin(Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z) - g.rotation.y), Math.cos(Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z) - g.rotation.y)), -.65, .65);
     const wp = clamp(Math.atan2(P.pos.y - (g.position.y + 9.6 * BOSS_S), Math.max(40, Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z))), -.5, .35);
     U.head.rotation.y += (wy - U.head.rotation.y) * Math.min(1, dt * 3); U.head.rotation.x += (-wp - U.head.rotation.x) * Math.min(1, dt * 2.6); }   /* 머리가 나를 늦게 따라 노려봐요 */
@@ -1441,10 +1441,60 @@ function updateBoss(dt) {
     if (B.stomp) { B.stomp.t += dt; if (B.stomp.t > 1.1) { const fp = U.legs[B.stomp.i].foot.getWorldPosition(new THREE.Vector3()); fp.y = Math.max(heightAt(fp.x, fp.z), WATER);
       shockRing(fp, 120, 0xff6030); shake = Math.max(shake, 1.3); sfx.boom(1.3); burst(fp, 120, 30, 0xff7a30, 1); if (Math.abs(fp.x) < 148 && Math.abs(fp.z) < 148) crater(fp, 20, 5); B.stomp = null; } }
     g.rotation.z = Math.sin(B.t * .7) * .035; }
-  if (!B.atk) { B.atkT -= dt; if (B.atkT < 0) { const r = Math.random(); const far = Math.hypot(P.pos.x - B.g.position.x, P.pos.z - B.g.position.z) > 150; B.atk = far && Math.random() < .55 && U.legs ? bossLeap(B) : r < .26 ? bossZolt(B) : r < .42 ? bossSlam(B) : r < .6 ? bossSwipe(B) : r < .74 && U.legs ? bossLeap(B) : r < .9 && B.kind !== 'mech' ? bossSunThrow(B) : r < .9 ? bossSwipe(B) : bossSummon(B); } }
+  if (U.arms) U.arms.forEach((a) => { if (!a.hand) return; const by = a.hand.userData.sy ?? (a.hand.userData.sy = a.hand.scale.y); a.hand.scale.y = by / Math.max(1, a.sh.scale.y); });   /* 팔이 늘어나도 주먹 모양은 그대로 */
+  if (B.crip > 0 && U.legs) { const k = Math.min(1, (B.cripMax - B.crip) * 3) * Math.min(1, B.crip * 1.5);   /* 🦶 발바닥이 부서져 무릎을 꿇어요 */
+    U.legs.forEach((L, i) => { L.hip.rotation.x = -.12 - 1.1 * k; L.knee.rotation.x = .25 + 1.9 * k; L.foot.rotation.x = .5 * k; if (i === B.cripFoot) L.foot.scale.set(1 + .25 * k, 1 - .5 * k, 1 + .25 * k); });
+    g.position.y -= 1.6 * BOSS_S * k; g.rotation.x = .12 * k; if (Math.random() < .4) { const fp = U.legs[B.cripFoot].foot.getWorldPosition(_t2); spark(fp, _v.set(rnd(-8, 8), rnd(4, 12), rnd(-8, 8)), 0xff6a30, .6, 6); }
+    if (B.crip <= dt) { U.legs.forEach((L) => L.foot.scale.set(1, 1, 1)); g.rotation.x = 0; say('⚠️ 보스가 다시 일어선다', '#ffb090'); } }
+  B.losT = (B.losT || 0) - dt; if (B.losT < 0) { B.losT = .3; const bl = bossBlocker(B); if (bl && !B.hideBl) say('🫣 건물 뒤에 숨었다 — 보스가 너를 못 봐요', '#bfe'); B.hideBl = bl; }
+  if (B.crip > 0) { B.crip -= dt; }
+  else if (!B.atk && B.hideBl && B.atkT < 1.2) { B.atk = bossHunt(B, B.hideBl); B.hideBl = null; if (!B.atk) B.atkT = 1; }
+  else if (!B.atk) { if (B.atkT - dt < 0 && Math.random() < .3 && U.arms && Math.hypot(P.pos.x - B.g.position.x, P.pos.z - B.g.position.z) < 200) B.atk = bossGrab(B); }
+  if (B.crip > 0) {} else if (!B.atk) { B.atkT -= dt; if (B.atkT < 0) { const r = Math.random(); const far = Math.hypot(P.pos.x - B.g.position.x, P.pos.z - B.g.position.z) > 150; B.atk = far && Math.random() < .55 && U.legs ? bossLeap(B) : r < .26 ? bossZolt(B) : r < .42 ? bossSlam(B) : r < .6 ? bossSwipe(B) : r < .74 && U.legs ? bossLeap(B) : r < .9 && B.kind !== 'mech' ? bossSunThrow(B) : r < .9 ? bossSwipe(B) : bossSummon(B); } }
   else if (!B.atk.update(dt)) { B.atk = null; B.atkT = rnd(B.form2 ? 1.8 : 2.5, B.form2 ? 3.2 : 4.5) * (B.rage ? .65 : 1); }
 }
 const bossCasts = [];
+/* 👀 보스 시야: 보스 눈과 나 사이를 건물이 가리면 나를 못 봐요 */
+function segHitsBox(a, b, bl) { const u = bl.userData, c = bl.position; let t0 = 0, t1 = 1;
+  for (const [ax, h] of [['x', u.w / 2], ['y', u.h / 2], ['z', u.d / 2]]) { const d = b[ax] - a[ax], lo = c[ax] - h - a[ax], hi = c[ax] + h - a[ax];
+    if (Math.abs(d) < 1e-6) { if (lo > 0 || hi < 0) return false; continue; } let e0 = lo / d, e1 = hi / d; if (e0 > e1) [e0, e1] = [e1, e0]; t0 = Math.max(t0, e0); t1 = Math.min(t1, e1); if (t0 > t1) return false; }
+  return true; }
+function bossBlocker(B) { const eye = B.g.userData.head.getWorldPosition(new THREE.Vector3()), me = _t3.copy(P.pos).add(_v3.set(0, 1.2, 0)); let best = null, bd = 1e9;
+  for (const bl of buildings) { if (segHitsBox(eye, me, bl)) { const d = bl.position.distanceTo(P.pos); if (d < bd) { bd = d; best = bl; } } } return best; }
+function bossHunt(B, bl) {   // 🏚️ 숨은 건물을 팔로 내리쳐 부수며 나를 찾아요
+  const U = B.g.userData, arm = U.arms ? U.arms[Math.random() < .5 ? 0 : 1] : null; if (!arm || !bl || !bl.parent) return null;
+  say(Math.random() < .5 ? '👁️ 어디 숨었지… 건물째 부숴주마!' : '👁️ 보스가 건물을 부수며 너를 찾는다!', '#ff8a6a');
+  const top = bl.position.clone().add(_v.set(0, bl.userData.h / 2, 0)); B.slamming = true; B.grip = 0; let t = 0, hit = false;
+  const aim = (pt, k) => { B.g.updateMatrixWorld(); const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 5.5) - arm.sh.scale.y) * k; };
+  return { end() { B.slamming = false; B.grip = null; }, update(dt) { t += dt;
+    if (t < .9) { aim(top.clone().add(_v.set(0, 90, 0)), Math.min(1, dt * 4)); arm.el.rotation.x += (-1.5 - arm.el.rotation.x) * Math.min(1, dt * 5); B.grip = Math.min(1, t * 1.4); }   /* 주먹을 높이 들고 */
+    else if (t < 1.25) { aim(top, Math.min(1, dt * 14)); arm.el.rotation.x *= 1 - Math.min(1, dt * 14); }   /* 쾅 내리쳐요 */
+    if (t >= 1.2 && !hit) { hit = true; if (bl.parent) shatter(bl, top.clone(), 48); crater(_t2.set(top.x, 0, top.z), 12, 4, false); shockRing(_t2.set(top.x, heightAt(top.x, top.z) + .5, top.z), 40, 0xff7040); shake = Math.max(shake, 1.2); sfx.boom(1.4); impact(3);
+      if (Math.hypot(P.pos.x - top.x, P.pos.z - top.z) < 22) hurtPlayer(22, _v.copy(P.pos).sub(top), 1.4); }
+    if (t > 1.3) { arm.sh.quaternion.slerp(_q.identity(), Math.min(1, dt * 2.5)); arm.sh.scale.y += (1 - arm.sh.scale.y) * Math.min(1, dt * 2.5); }
+    if (t > 2.2) { B.slamming = false; B.grip = null; return false; } return true; } };
+}
+function bossGrab(B) {   // ✊ 팔을 쭉 뻗어 주먹으로 움켜쥐어요 — 대시로 피하거나, 잡히면 대시로 빠져나와요
+  const U = B.g.userData, i = Math.random() < .5 ? 0 : 1, arm = U.arms ? U.arms[i] : null; if (!arm) return bossSwipe(B);
+  say('✊ 보스가 손을 뻗는다 — 대시로 피해요!', '#ff7070'); B.slamming = true; B.grip = 0; let t = 0, held = 0, caught = false, freed = false;
+  const tgt = P.pos.clone(), ring = makeCircle(_t1.copy(P.pos).setY(heightAt(P.pos.x, P.pos.z) + .4), new THREE.Vector3(0, 1, 0), 14, 0xff2020);
+  const aim = (pt, k) => { B.g.updateMatrixWorld(); const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 5.5) - arm.sh.scale.y) * k; };
+  const done = () => { B.slamming = false; B.grip = null; killMesh(ring); };
+  return { end: done, update(dt) { t += dt;
+    if (t < 1.0) { tgt.lerp(P.pos, Math.min(1, dt * 3)); ring.position.set(tgt.x, heightAt(tgt.x, tgt.z) + .4, tgt.z); ring.material.opacity = .4 + .4 * Math.sin(t * 20);
+      aim(tgt.clone().add(_v.set(0, 60, 0)), Math.min(1, dt * 3)); arm.el.rotation.x += (-1.6 - arm.el.rotation.x) * Math.min(1, dt * 4); B.grip = 0; }   /* 팔을 접고 손바닥을 펼쳐 겨눠요 */
+    else if (!caught && t < 1.6) { aim(tgt.clone().add(_v.set(0, 3, 0)), Math.min(1, dt * 11)); arm.el.rotation.x *= 1 - Math.min(1, dt * 12); B.grip = (t - 1) / .45;   /* 쭉 뻗으며 주먹을 쥐어요 */
+      const hp = arm.hand.getWorldPosition(_t2); if (Math.random() < .7) spark(hp, _v.set(rnd(-5, 5), rnd(0, 5), rnd(-5, 5)), 0xff8a40, .4, 2);
+      if (t > 1.2 && hp.distanceTo(P.pos) < 16 && P.dash <= 0 && P.down <= 0) { caught = true; held = 0; this.off = _v.copy(P.pos).sub(hp).setY(0); if (this.off.lengthSq() < 1) this.off.set(0, 0, 1); this.off = this.off.normalize().multiplyScalar(26).setY(4); say('😱 잡혔다! 대시를 눌러 빠져나와요!', '#ff5050'); impact(3); sfx.boom(1); } }
+    else if (caught && !freed) { held += dt; B.grip = 1; const hp = arm.hand.getWorldPosition(_t2); P.pos.copy(hp).add(this.off); P.vel.set(0, 0, 0);   /* 주먹 바로 앞에 붙잡혀 있어요 (화면이 주먹 속에 묻히지 않게) */ shake = Math.max(shake, .3);
+      aim(tgt.clone().add(_v.set(0, 40 + held * 30, 0)), Math.min(1, dt * 2));   /* 들어 올려요 */
+      if ((held * 2.5 | 0) !== ((held - dt) * 2.5 | 0)) hurtPlayer(7);
+      if (P.dash > 0 && held > .15) { freed = true; say('💨 빠져나왔다!', '#bff'); burst(hp, 40, 14, 0xffffff, .6); bossHit(12, hp); B.grip = 0; }
+      else if (held > 1.6) { freed = true; B.grip = 0; hurtPlayer(16, _v.copy(P.pos).sub(B.g.position).setY(-.6), 2); say('💥 내던져졌다!', '#ff7070'); } }
+    if (t > 1.0) ring.material.opacity = Math.max(0, ring.material.opacity - dt * 2);
+    if ((!caught && t > 1.6) || freed) { arm.sh.quaternion.slerp(_q.identity(), Math.min(1, dt * 2.5)); arm.sh.scale.y += (1 - arm.sh.scale.y) * Math.min(1, dt * 2.5); B.grip = Math.max(0, (B.grip || 0) - dt * 2); if (!this.rt) this.rt = t; if (t - this.rt > 1) { done(); return false; } }
+    return true; } };
+}
 function bossZolt(B) {   // 붉은 졸트라크: 검은 마법진 장전 → 붉은 빔 (2형태는 5연발)
   say('🔴 마왕의 붉은 졸트라크!', '#ff6060'); const shots = [], N = B.form2 ? 5 : 3; let t = 0;
   for (let i = 0; i < N; i++) shots.push({ at: i * (B.form2 ? .5 : .75), state: 0 });
@@ -1478,7 +1528,7 @@ function bossSlam(B) {   // 1형태: 팔을 늘려 내려찍기 · 2형태: 뼈 
   const arm = U.arms ? (target.x < B.g.position.x ? U.arms[0] : U.arms[1]) : null;
   const tent = U.tents ? U.tents.slice().sort((a, b) => Math.abs(Math.atan2(Math.sin(a.a), Math.cos(a.a)) - 1.57) - Math.abs(Math.atan2(Math.sin(b.a), Math.cos(b.a)) - 1.57))[0] : null;
   const pose = (pt, k) => { B.g.updateMatrixWorld();
-    if (arm) { const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 9.2) - arm.sh.scale.y) * k; }
+    if (arm) { const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 5.5) - arm.sh.scale.y) * k; }
     if (tent) { tent.tp.lerp(B.g.worldToLocal(pt.clone()), k); tent.strike += (1 - tent.strike) * k; } };
   return { end() { killMesh(warn); B.slamming = false; if (tent) tent.strike = 0; }, update(dt) {
     t += dt; warn.rotateZ(dt * 2); warn.material.opacity = .5 + .5 * Math.sin(t * 18);
@@ -1497,7 +1547,7 @@ function bossSwipe(B) {   // 팔(촉수)을 옆으로 크게 휘둘러 도시를
   warn.rotation.x = -Math.PI / 2; warn.rotation.z = -Math.atan2(side.z, side.x); warn.position.copy(c).addScaledVector(toB, 8).setY(c.y + .5); scene.add(warn);   // 휩쓸 자리를 미리 빨갛게
   B.slamming = true; let t = 0; say(U.tents ? '⚠️ 촉수가 휩쓴다 — 높이 날아요!' : '⚠️ 팔을 휘두른다 — 높이 날거나 숨어요!', '#ff7070');
   const pose = (pt, k) => { B.g.updateMatrixWorld();
-    if (arm) { const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 9.2) - arm.sh.scale.y) * k; arm.el.rotation.x *= 1 - k; }
+    if (arm) { const lp = B.g.worldToLocal(pt.clone()).sub(arm.sh.position), L = lp.length(); arm.sh.quaternion.slerp(_q.setFromUnitVectors(_v.set(0, -1, 0), lp.normalize()), k); arm.sh.scale.y += (Math.max(1, L / 5.5) - arm.sh.scale.y) * k; arm.el.rotation.x *= 1 - k; }
     if (tent) { tent.tp.lerp(B.g.worldToLocal(pt.clone()), k); tent.strike += (1 - tent.strike) * k; } };
   return { end() { B.slamming = false; if (tent) tent.strike = 0; killMesh(warn); }, update(dt) {
     t += dt; const W0 = 1.2, k = clamp((t - W0) / 1.2, 0, 1), pt = c.clone().addScaledVector(side, s0 * (75 - 150 * k)).addScaledVector(toB, 8).add(_v.set(0, t < W0 ? 70 : 9, 0));
@@ -1689,8 +1739,13 @@ function castDomain() {
     if (t < 1.4) { sk.position.y = sp.y - 30 + sstep(.2, 1.4, t) * 40; jaw.rotation.x = sstep(.8, 1.4, t) * .75;
       if (t > .3 && !this.dug) { this.dug = 1; crater(sp, 16, 5); shake = 1.4; sfx.boom(1.4); } }
     sk.localToWorld(mouth.set(0, -.75, .9));
-    if (t >= 1.4 && t < 3.6) {   // 삼키기
-      jaw.rotation.x = .75 + Math.sin(t * 6) * .08;
+    if (t >= 1.4 && t < 3.6) {   // 씹어먹기: 턱을 크게 벌렸다 닫으며 와작와작
+      const ch = Math.sin((t - 1.4) * 9); jaw.rotation.x = .45 + ch * .4;
+      if (ch < -.9 && !this.bite) { this.bite = 1; shake = Math.max(shake, .7); sfx.crumble(); impact(1); burst(mouth, 40, 16, 0xff3030, .5);
+        if (boss && boss.phase === 'fight' && boss.g.userData.legs) { const L = boss.g.userData.legs; let fi = -1, fd = 1e9; L.forEach((l, i) => { const fp = l.foot.getWorldPosition(_t2); const d = Math.hypot(fp.x - at.x, fp.z - at.z); if (d < fd) { fd = d; fi = i; } });
+          if (fd < R + 12) { const fp = L[fi].foot.getWorldPosition(new THREE.Vector3()); bossHit(28, fp, 'cut'); for (let q = 0; q < 6; q++) puff(_t1.copy(fp).add(_v.set(rnd(-14, 14), rnd(0, 10), rnd(-14, 14))), rnd(10, 18), q % 2 ? 0x3a3236 : 0xff5a20, 1.6);
+            this.footBites = (this.footBites || 0) + 1; if (this.footBites === 2) { boss.crip = boss.cripMax = 4.5; boss.cripFoot = fi; boss.atk && boss.atk.end && boss.atk.end(); boss.atk = null; crater(_t1.set(fp.x, 0, fp.z), 22, 6); shockRing(fp, 90, 0xff3030); comicBurst(fp, '#ff3030'); say('🦶💀 해골이 보스 발바닥을 씹어 부쉈다!', '#ff5050'); } } } }
+      if (ch > 0) this.bite = 0;
       for (const e of [...enemies]) { const d = e.s.position.distanceTo(mouth); if (e.s.position.distanceTo(at) < R * 1.2 || d < R) { e.pull = 1; e.fly = null; e.s.position.lerp(mouth, dt * 1.4); if (d < 7) killEnemy(e, true); } }
       for (const b of [...buildings]) if (b.position.distanceTo(sp) < R && Math.random() < dt * 1.3) shatter(b, mouth, -14);
       for (const c of chunks) { const d = c.p.distanceTo(mouth); if (d < R) { c.held = 1; c.p.lerp(mouth, Math.min(1, dt * (1.5 + 30 / (d + 3)))); if (d < 5) c.dead = 1; } }
@@ -1955,7 +2010,7 @@ function bossJoltApply(raw) { SUN_U.uTime.value = time; if (!boss) { bossShadow.
   if (B.phase === 'fight' && !B.unsealed && B.g.userData.rings) { const RG = B.g.userData.rings; B.us = (B.us || 0) + raw; const k = Math.min(1, B.us / 1.6);   /* 봉인 해제: 몸을 묶던 검은 고리가 터지며 퍼져 사라져요 */
     if (!B.usSaid) { B.usSaid = 1; say('🔓 봉인이 풀렸다!', '#ffb070'); sfx.boom(1.6); RG.forEach((m) => { const c = m.getWorldPosition(new THREE.Vector3()); crackle(c, 90, 8, 0xff5040); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; spark(_t1.copy(c).add(_v.set(Math.cos(a) * 60, 0, Math.sin(a) * 60)), _v.set(Math.cos(a) * 40, rnd(-5, 15), Math.sin(a) * 40), 0xff4a2a, 1.2, -5); } }); }
     RG.forEach((m, i) => { m.scale.setScalar((8 + i * 1.6) * (1 + k * 2.8)); setDarkOp(m, 1 - k); }); if (k >= 1) { RG.forEach((m) => (m.visible = false)); B.unsealed = true; } }
-  for (const F of B.g.userData.fingers || []) { const c = B.slamming ? 1 : B.phase === 'enter' ? .2 : .35 + .3 * Math.sin(time * 1.6 + F.i * .7 + F.s); F.f1.rotation.x = .25 + c * .7; F.f2.rotation.x = .3 + c * .9 + Math.sin(time * 2.3 + F.i) * .08; }   /* 손가락 마디가 쥐었다 폈다 */
+  for (const F of B.g.userData.fingers || []) { const c = B.grip != null ? B.grip : B.slamming ? 1 : B.phase === 'enter' ? .2 : .35 + .3 * Math.sin(time * 1.6 + F.i * .7 + F.s); F.f1.rotation.x = .25 + c * .7; F.f2.rotation.x = .3 + c * .9 + Math.sin(time * 2.3 + F.i) * .08; }   /* 손가락 마디가 쥐었다 폈다 */
   B.jo = B.jo || new THREE.Vector3(); B.jolt = Math.max(0, (B.jolt || 0) - raw * .35);
   B.jo.set(rnd(-1, 1), rnd(-.4, .4), rnd(-1, 1)).multiplyScalar(B.jolt * BOSS_S * .5); B.g.position.add(B.jo); }   // 맞으면 몸이 움찔
 let lockT = 0, spotOn = false;
@@ -2419,7 +2474,7 @@ function tick() {
   { const gh = heightAt(P.pos.x, P.pos.z);   // 맞고 날아가 땅에 처박히면 지형이 부서져요
     if (P.knock > 0 && P.pos.y <= gh + .05 && P.vel.length() > 14) { crater(_t1.set(P.pos.x, 0, P.pos.z), 4, 1.8); impact(1); shake = Math.max(shake, .9); sfx.boom(.7); P.vel.multiplyScalar(.25); P.knock = 0; }
     P.pos.y = clamp(P.pos.y, gh, 90);
-    const up = keys.Space || held.up, sup = supportH(P.pos.x, P.pos.z), alt = P.pos.y - sup;   /* 땅(지붕)에 붙어서 걸어요: 위 버튼을 안 누르면 비탈을 따라 내려가고, 낮게 뜨면 내려앉아요 */
+    const up = keys.Space || held.up, sup = supportH(P.pos.x, P.pos.z, P.pos.y), alt = P.pos.y - sup;   /* 땅(지붕)에 붙어서 걸어요: 위 버튼을 안 누르면 비탈을 따라 내려가고, 낮게 뜨면 내려앉아요 */
     P.grounded = alt < .35;
     if (up && P.grounded && !P.jumpLock && P.down <= 0) { P.vel.y = 24; P.jumpLock = true; sfx.whoosh(); }   /* 땅에서 위 = 점프 (꾹 누르면 계속 날아올라요) */
     if (!up) P.jumpLock = false;
@@ -2472,4 +2527,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

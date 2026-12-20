@@ -320,7 +320,7 @@ function updateChunks(dt) {
 function pushChunks(center, radius, power, up = 6) {
   for (const c of chunks) { const d = _v.copy(c.p).sub(center), L = d.length(); if (L < radius) { const k = 1 - L / radius; c.rest = 0; c.held = 0; c.v.addScaledVector(d.normalize(), power * k); c.v.y += up * k; c.w.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); } }
 }
-function blastArea(at, R, power, dmgBig) {
+function blastArea(at, R, power, dmgBig) { orbHit(at, R, false);
   for (const b of [...buildings]) if (Math.hypot(b.position.x - at.x, b.position.z - at.z) < R + Math.max(b.userData.w, b.userData.d) / 2) shatter(b, at, power);
   for (const e of [...enemies]) if (e.s.position.distanceTo(at) < R * 1.3) hitEnemy(e, dmgBig, at);
   pushChunks(at, R * 1.3, power * .8, 12); clashBoltsNear(at, R * 1.2); killTrees(at, R * .9); bossBlast(at, R, power);
@@ -695,7 +695,7 @@ function zoltraak() {
         const e = enemies.find((e) => e.s === h.object); if (e) { hitEnemy(e, false, origin); continue; }
         if (pierced < 2) { shatter(h.object, h.point.clone().addScaledVector(dir, -2), 22); pierced++; len = h.distance + 30; }
       }
-      clashBoltsLine(origin, dir, len, 2.5); fuseHoles(origin, dir, len, 1);
+      clashBoltsLine(origin, dir, len, 2.5); fuseHoles(origin, dir, len, 1); orbLine(origin, dir, len);
       if (pierced) { impact(2); shake = Math.max(shake, .5); }
       for (const c of chunks) { const rel = _v.copy(c.p).sub(origin), al = rel.dot(dir); if (al < 0 || al > len) continue; const pp = rel.addScaledVector(dir, -al); if (pp.length() < 3) { c.rest = 0; c.held = 0; c.v.addScaledVector(dir, 25).add(pp.normalize().multiplyScalar(6)); } }
       const end = origin.clone().addScaledVector(dir, len);
@@ -731,7 +731,7 @@ function zoltCharged(pw = 1.2) {
   ray.set(origin, dir); ray.far = 320;
   const h = ray.intersectObjects([...buildings, ground, ...bossHits()], false)[0]; sendCast('zoltc', origin, dir);
   const len = h ? h.distance : 150, end = origin.clone().addScaledVector(dir, len); end.y = Math.max(end.y, heightAt(end.x, end.z));
-  clashBoltsLine(origin, dir, len, 5); fuseHoles(origin, dir, len, 1.4);
+  clashBoltsLine(origin, dir, len, 5); fuseHoles(origin, dir, len, 1.4); orbLine(origin, dir, len);
   for (const e of [...enemies]) { const rel = _v.copy(e.s.position).sub(origin), al = rel.dot(dir); if (al > 0 && al < len && rel.addScaledVector(dir, -al).length() < 5) hitEnemy(e, true, origin); }
   let t = 0, beam = null, core = null, boomed = false;
   spells.push({ update(dt) {
@@ -1029,59 +1029,150 @@ function bossKit(g) {   // 부품 + 잉크 외곽선을 한 번에
   const rings = (ys, r0) => ys.map((y, i) => { const m = darkCircle(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 1); scene.remove(m); g.add(m); m.position.set(0, y, 0); m.rotation.set(-Math.PI / 2 + (i - 1) * .3, 0, 0); m.scale.setScalar(r0 + i * 1.6); setDarkOp(m, .95); return m; });
   return { A, sph, cap, spike, eyeOf, hb, rings };
 }
-function makeGiant() {   // 둥근 선과 관절로 만든 마왕: 길쭉한 팔다리, 구부정한 등, 마디가 있는 손가락, 휘어진 뿔
-  const g = new THREE.Group(), { A, sph, eyeOf, hb, rings } = bossKit(g);
-  const limb = (L, r0, r1, bulge = 1.15) => { const pts = [new THREE.Vector2(0, 0)];   // 근육처럼 가운데가 불룩하고 끝이 가늘어지는 둥근 팔다리
-    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2((r0 + (r1 - r0) * t) * (1 + (bulge - 1) * Math.sin(Math.PI * t)), -t * L)); }
-    pts.push(new THREE.Vector2(0, -L)); return new THREE.LatheGeometry(pts, 16); };
-  const tube = (pts, r, n = 20) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, 10, false);
-  const horn = (p, side) => { const base = [[side * .5, .45, -.1], [side * 1.1, .9, -.4], [side * 1.35, 1.6, -.9], [side * 1.1, 2.3, -1.5]];   // 굵기가 줄어드는 휘어진 뿔
-    A(tube(base.slice(0, 3), .2), plateMat, 0, 0, 0, p); A(tube(base.slice(1, 4), .12), plateMat, 0, 0, 0, p);
-    const tip = A(new THREE.ConeGeometry(.12, .6, 8), plateMat, side * 1.1, 2.55, -1.6, p); tip.rotation.x = -.6; };
+/* ===== ☀️ 태양 거신: 금 간 검은 바위 몸(용암 틈이 빛나는 셰이더) + 태양 머리 — 모델·셰이더 모두 이 게임용으로 새로 작성 ===== */
+const SUN_U = { uTime: { value: 0 }, uHeat: { value: 1 } };
+const moltenMat = new THREE.MeshStandardMaterial({ color: 0x17120f, roughness: .92, metalness: .05, flatShading: true, fog: false });
+moltenMat.onBeforeCompile = (sh) => {   // 물체 좌표 보로노이 경계 = 바위 사이 틈 → 용암처럼 빛나요
+  sh.uniforms.uTime = SUN_U.uTime; sh.uniforms.uHeat = SUN_U.uHeat;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vOP; uniform float uTime, uHeat;
+vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }
+float seam(vec3 p){ vec3 i = floor(p), f = fract(p); float d1 = 8., d2 = 8.;
+  for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){ vec3 g = vec3(x,y,z); vec3 r = g + h3(i+g) - f; float d = dot(r,r); if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d; }
+  return 1. - smoothstep(0., .07, sqrt(d2) - sqrt(d1)); }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+float sm = seam(vOP * 1.35); float pulse = .75 + .25 * sin(uTime * 2. + vOP.y * 1.7);
+totalEmissiveRadiance += vec3(1.0, .42, .07) * sm * pulse * 2.2 * uHeat;`);
+};
+const sunMat = new THREE.ShaderMaterial({ uniforms: { uTime: SUN_U.uTime, uCol: { value: 0 } }, fog: false,
+  vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix*normal); vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uTime, uCol;
+float hs(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
+float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z); }
+void main(){ vec3 p = normalize(vP) * 3.; float n = 0., a = .5; for(int i=0;i<4;i++){ n += a * n3(p + vec3(0., uTime*.6, uTime*.3)); p *= 2.1; a *= .5; }
+  float rim = pow(1. - abs(vN.z), 2.);
+  vec3 c = mix(vec3(1.,.35,.03), vec3(1.,.9,.45), n); c += rim * vec3(1.,.6,.2);
+  vec3 blue = mix(vec3(.25,.5,1.), vec3(.85,.95,1.), n) + rim * vec3(.5,.7,1.), red = mix(vec3(.7,.05,.02), vec3(1.,.4,.15), n) + rim * .5, blk = vec3(.02) + rim * vec3(1.,.4,.1) * 1.5;
+  c = uCol < 1. ? mix(c, blue, uCol) : uCol < 2. ? mix(blue, red, uCol - 1.) : mix(red, blk, clamp(uCol - 2., 0., 1.));
+  gl_FragColor = vec4(c * 1.35, 1.); }` });
+function makeGiant() {   // 태양 거신: 굵은 어깨·팔, 깎은 바위 같은 면, 마디 손가락, 머리 대신 타오르는 태양
+  const g = new THREE.Group(), { A, sph, hb, rings } = bossKit(g);
+  const R = moltenMat;
+  const limb = (L, r0, r1, bulge = 1.15) => { const pts = [new THREE.Vector2(0, 0)];
+    for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2((r0 + (r1 - r0) * t) * (1 + (bulge - 1) * Math.sin(Math.PI * t)), -t * L)); }
+    pts.push(new THREE.Vector2(0, -L)); return new THREE.LatheGeometry(pts, 8); };   // 면을 적게 해서 깎은 바위처럼
+  const rock = (r, x, y, z, p, sx = 1, sy = 1, sz = 1) => { const m = A(new THREE.DodecahedronGeometry(r, 0).scale(sx, sy, sz), R, x, y, z, p, 1.04); m.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); return m; };
   const legs = [-1, 1].map((s) => {
-    const hip = new THREE.Group(); hip.position.set(s * 1.3, 4.5, 0); hip.rotation.z = s * .16; g.add(hip);
-    A(sph(.78), giantMat, 0, 0, 0, hip); A(limb(2.2, .78, .56, 1.2), giantMat, 0, 0, 0, hip);
+    const hip = new THREE.Group(); hip.position.set(s * 1.25, 4.5, 0); hip.rotation.z = s * .1; g.add(hip);
+    rock(.85, 0, 0, 0, hip); A(limb(2.2, .82, .66, 1.18), R, 0, 0, 0, hip); rock(.62, s * .2, -1.1, .35, hip, 1, 1.3, .7);
     const knee = new THREE.Group(); knee.position.set(0, -2.2, .05); hip.add(knee);
-    A(sph(.6), giantMat, 0, 0, .1, knee); A(limb(2.05, .58, .36, 1.14), giantMat, 0, 0, 0, knee);
-    const foot = new THREE.Group(); foot.position.set(0, -2.05, 0); foot.rotation.z = -s * .16; knee.add(foot);
-    A(sph(.55, 1.2, .55, 1.5), giantMat, 0, -.12, .35, foot);
-    for (let i = 0; i < 3; i++) { const x = (i - 1) * .38; A(tube([[x, -.15, .9], [x * 1.2, -.2, 1.35], [x * 1.3, -.42, 1.7]], .13, 8), giantMat, 0, 0, 0, foot); const c = A(new THREE.ConeGeometry(.1, .4, 6), boneMatB, x * 1.3, -.5, 1.82, foot, 0); c.rotation.x = 2.2; }
+    rock(.62, 0, 0, .15, knee); A(limb(2.05, .66, .5, 1.12), R, 0, 0, 0, knee); rock(.55, 0, -.9, .3, knee, 1, 1.4, .6);
+    const foot = new THREE.Group(); foot.position.set(0, -2.05, 0); foot.rotation.z = -s * .1; knee.add(foot);
+    A(sph(.72, 1.15, .5, 1.45), R, 0, -.15, .35, foot); rock(.42, 0, -.1, 1.1, foot, 1.3, .6, .9);
     return { hip, knee, foot }; });
-  A(sph(1.25, 1.05, .75, .9), giantMat, 0, 4.85, 0);   // 골반
-  A(tube([[0, 4.9, -.1], [0, 5.9, -.45], [0, 6.9, -.35], [0, 7.6, .05]], .78), giantMat, 0, 0, 0);   // 구부정한 등뼈
-  A(sph(1.05, 1, .95, .85), giantMat, 0, 6.0, .2);
-  const chest = A(sph(1.75, 1.12, .95, .82), giantMat, 0, 7.45, .15); chest.rotation.x = .22;
-  for (let i = 0; i < 4; i++) { const y = 6.5 + i * .38, w = 1.2 + Math.sin(i * .9) * .25; A(tube([[-w, y, .35], [-w * .55, y - .05, 1.05], [0, y - .08, 1.2], [w * .55, y - .05, 1.05], [w, y, .35]], .07, 16), plateMat, 0, 0, 0); }   // 갈비뼈 선
-  const cl = new THREE.Shape(); cl.moveTo(-1, 0); cl.lineTo(1, 0); for (let i = 0; i <= 8; i++) cl.lineTo(1 - i * .25, -rnd(1.6, 2.6)); A(new THREE.ShapeGeometry(cl), clothMat, 0, 4.6, 1.1, g, 0);   // 찢어진 허리천
-  const core = A(sph(.36), lavaMat, 0, 7.2, 1.25, g, 0);
-  const pads = [];   // 둥근 어깨뼈 + 휘어진 가시 (부서져 떨어질 수 있게 묶음)
-  for (const s of [-1, 1]) { const pg = new THREE.Group(); g.add(pg); pads.push(pg); A(sph(.95), giantMat, s * 2.2, 8.15, 0);
-    A(new THREE.SphereGeometry(1.15, 16, 10, 0, 6.283, 0, 1.6).scale(1, .8, 1), plateMat, s * 2.3, 8.45, 0, pg);
-    for (let i = 0; i < 3; i++) A(tube([[s * (1.9 + i * .35), 9.05, -.2], [s * (2.1 + i * .45), 9.6, -.45], [s * (2.6 + i * .5), 10.1, -.8]], .1 - i * .015, 8), plateMat, 0, 0, 0, pg); }
-  A(tube([[0, 8.55, .05], [0, 9.0, .25], [0, 9.35, .45]], .42, 8), giantMat, 0, 0, 0);   // 목
+  rock(1.35, 0, 4.85, 0, g, 1.1, .7, .9);   // 골반
+  A(sph(1.15, 1, 1.05, .85), R, 0, 6.0, .15);   // 배
+  const chest = A(sph(1.95, 1.18, .95, .85), R, 0, 7.45, .1); chest.rotation.x = .18;
+  for (const s of [-1, 1]) { rock(.95, s * .95, 7.55, .85, g, 1, .8, .6); rock(.7, s * .7, 6.3, .8, g, 1, .7, .5); }   // 가슴·복근 바위판
+  const cl = new THREE.Shape(); cl.moveTo(-1, 0); cl.lineTo(1, 0); for (let i = 0; i <= 8; i++) cl.lineTo(1 - i * .25, -rnd(1.3, 2.1)); A(new THREE.ShapeGeometry(cl), clothMat, 0, 4.6, 1.05, g, 0);
+  const core = A(sph(.34), lavaMat, 0, 7.2, 1.22, g, 0);
+  const pads = [];   // 커다란 어깨 바위 (부서져 떨어질 수 있게 묶음)
+  for (const s of [-1, 1]) { const pg = new THREE.Group(); g.add(pg); pads.push(pg); rock(1.35, s * 2.35, 8.5, 0, pg, 1.1, .9, 1); rock(.75, s * 2.9, 8.0, .4, pg); }
+  rock(.6, 0, 8.85, 0, g, 1.4, .6, 1);   // 목 자리 (태양이 앉는 바위 받침)
   const head = new THREE.Group(); head.position.set(0, 9.6, .35); g.add(head);
-  A(sph(.8, 1, .95, 1.1), giantMat, 0, .05, -.15, head); A(sph(.55, 1.15, .5, .95), giantMat, 0, -.5, .2, head);   // 둥근 두개골 + 턱
-  A(new THREE.TorusGeometry(.62, .12, 8, 24, Math.PI), plateMat, 0, .25, .45, head, 0);   // 눈썹뼈
-  horn(head, -1); horn(head, 1);
-  const { eye, glow: eyeGlow } = eyeOf(head, 0, .05, .72, 1.9);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.35, 36, 24), sunMat); sun.position.set(0, .35, 0); head.add(sun);
+  const mkGlow = (c, sc, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: op, fog: false })); sp.scale.setScalar(sc); sp.position.set(0, .35, .1); head.add(sp); return sp; };
+  const eye = mkGlow(0xffd27a, 4.2, 1), eyeGlow = mkGlow(0xff6a10, 8.5, .7);   // 태양 코로나
   const fingers = [];
-  const arms = [-1, 1].map((s) => { const sh = new THREE.Group(); sh.position.set(s * 2.35, 8.1, 0); g.add(sh);
-    A(limb(2.75, .62, .46, 1.22), giantMat, 0, 0, 0, sh);
+  const arms = [-1, 1].map((s) => { const sh = new THREE.Group(); sh.position.set(s * 2.4, 8.15, 0); g.add(sh);
+    A(limb(2.75, .74, .6, 1.25), R, 0, 0, 0, sh); rock(.7, s * .25, -1.2, .1, sh, 1, 1.3, .9);
     const el = new THREE.Group(); el.position.set(0, -2.75, 0); sh.add(el);
-    A(sph(.52), giantMat, 0, 0, 0, el); A(limb(2.75, .52, .34, 1.16), giantMat, 0, 0, 0, el);
-    for (let i = 0; i < 3; i++) A(tube([[s * .45, -.5 - i * .7, 0], [s * .8, -.75 - i * .7, -.1], [s * 1.05, -.6 - i * .7, -.25]], .07, 6), boneMatB, 0, 0, 0, el);   // 팔뚝 뼈가시
+    rock(.6, 0, 0, 0, el); A(limb(2.75, .66, .58, 1.2), R, 0, 0, 0, el); rock(.72, s * .2, -1.4, 0, el, 1, 1.5, 1);   // 굵은 팔뚝
     const hand = new THREE.Group(); hand.position.set(0, -2.75, 0); el.add(hand);
-    A(sph(.4), giantMat, 0, 0, 0, hand); A(sph(.62, 1.15, .55, 1), giantMat, 0, -.45, .1, hand);
-    for (let i = 0; i < 4; i++) {   // 손가락 2마디 + 발톱, 마디마다 굽어요
-      const f1 = new THREE.Group(); f1.position.set((i - 1.5) * .3 + (i === 0 ? -s * .15 : 0), -.85, .25); f1.rotation.z = (i - 1.5) * .12; hand.add(f1);
-      A(limb(.85, .15, .12, 1.1), giantMat, 0, 0, 0, f1);
-      const f2 = new THREE.Group(); f2.position.set(0, -.85, 0); f1.add(f2); A(sph(.13), giantMat, 0, 0, 0, f2, 0); A(limb(.75, .12, .06, 1.05), giantMat, 0, 0, 0, f2);
-      const c = A(new THREE.ConeGeometry(.08, .45, 6), boneMatB, 0, -.95, .05, f2, 0); c.rotation.x = Math.PI + .3;
+    A(sph(.75, 1.15, .7, 1), R, 0, -.4, .05, hand);   // 큰 주먹
+    for (let i = 0; i < 4; i++) {
+      const f1 = new THREE.Group(); f1.position.set((i - 1.5) * .34 + (i === 0 ? -s * .2 : 0), -.9, .25); f1.rotation.z = (i - 1.5) * .1; hand.add(f1);
+      A(limb(.6, .19, .17, 1.08), R, 0, 0, 0, f1);
+      const f2 = new THREE.Group(); f2.position.set(0, -.6, 0); f1.add(f2); A(limb(.5, .17, .12, 1.05), R, 0, 0, 0, f2);
       fingers.push({ f1, f2, i, s }); }
     return { sh, el, hand }; });
-  const hits = [hb(1.3, 0, 0, .2, head, 2.5), hb(.9, 0, 7.2, 1, g, 2), hb(2.3, 0, 6.6, 0, g, 1), hb(1.4, 0, 2.5, 0, g, .8)];
-  g.userData = { form: 'golem', legs, head, arms, hits, pads, fingers, rings: rings([2.5, 5.9, 9.3], 8), core, eye, eyeGlow }; return g;
+  const hits = [hb(1.5, 0, .35, 0, head, 2.5), hb(.9, 0, 7.2, 1, g, 2), hb(2.4, 0, 6.6, 0, g, 1), hb(1.4, 0, 2.5, 0, g, .8)];
+  g.userData = { form: 'golem', legs, head, arms, hits, pads, fingers, sun, rings: rings([2.5, 5.9, 9.3], 8), core, eye, eyeGlow }; return g;
 }
+
+/* 🦶 무거운 걸음: 걷는 속도에 맞춰 다리를 움직여 발이 미끄러지지 않아요 (1보 = 다리 길이로 계산) */
+function bossWalk(B, dt) {
+  const g = B.g, U = g.userData, d = Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z), hpK = bossHP() / BOSS_MAX;
+  const want = !B.atk && !B.stomp && d > 130 && B.kind !== 'mech' ? 1 : 0;
+  B.walkK = (B.walkK || 0) + (want - (B.walkK || 0)) * Math.min(1, dt * 1.5);
+  if (B.walkK < .02) return false;
+  const speed = (16 + (1 - hpK) * 18) * B.walkK, stride = 2 * 4.3 * BOSS_S * Math.sin(.32);   // 체력이 줄수록 빨라져요
+  const nx = g.position.x + Math.sin(g.rotation.y) * speed * dt, nz = g.position.z + Math.cos(g.rotation.y) * speed * dt;
+  if (Math.abs(nx) < 135 && Math.abs(nz) < 135) { g.position.x = nx; g.position.z = nz; }
+  const prev = B.wph || 0; B.wph = prev + speed * dt / stride * Math.PI;
+  U.legs.forEach((L, i) => { const ph = B.wph + i * Math.PI, sw = Math.sin(ph) * .32 * B.walkK, lift = Math.max(0, Math.cos(ph)) * B.walkK;
+    L.hip.rotation.x = -.08 - sw; L.knee.rotation.x = .2 + lift * .85; L.foot.rotation.x = -.1 + sw * .6 - lift * .3; });
+  U.arms.forEach((a, i) => { const ph = B.wph + (i ? 0 : Math.PI); a.sh.rotation.set(Math.sin(ph) * .35 * B.walkK - .1, 0, (i ? -1 : 1) * .28); a.el.rotation.x = -.5 - Math.max(0, Math.sin(ph)) * .4; });
+  g.position.y = BOSS_HOME.y - Math.abs(Math.sin(B.wph)) * 6 * B.walkK + 4 * B.walkK;   // 걸음마다 몸이 오르내려요
+  g.rotation.z = Math.sin(B.wph) * .05 * B.walkK;
+  if (Math.floor(prev / Math.PI) !== Math.floor(B.wph / Math.PI)) {   // 발이 땅에 닿는 순간
+    const L = U.legs[Math.floor(B.wph / Math.PI) % 2 ? 1 : 0], fp = L.foot.getWorldPosition(new THREE.Vector3()); fp.y = Math.max(heightAt(fp.x, fp.z), WATER);
+    shake = Math.max(shake, .55); sfx.boom(.7); shockRing(fp, 40, 0xffa060); for (let k = 0; k < 6; k++) puff(_t1.copy(fp).add(_v.set(rnd(-18, 18), 2, rnd(-18, 18))), rnd(10, 18), 0x8a8070, 2.2);
+    for (const b of [...buildings]) if (Math.hypot(b.position.x - fp.x, b.position.z - fp.z) < 18 + Math.max(b.userData.w, b.userData.d) / 2) shatter(b, fp.clone(), 30);
+    if (P.pos.distanceTo(fp) < 22) hurtPlayer(18, _v.copy(P.pos).sub(fp), 1); }
+  return true;
+}
+
+/* 🌞 태양 던지기: 손 위에 작은 태양을 만들어 던져요 — 졸트라크로 터뜨리거나 베기로 반 갈라 막을 수 있어요 */
+const hostileOrbs = [];
+function bossSunThrow(B) {
+  const U = B.g.userData, arm = U.arms[1], orb = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), sunMat), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xff8a20, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  orb.add(glow); glow.scale.setScalar(3.2); orb.scale.setScalar(.01); scene.add(orb);
+  say('🌞 태양을 던진다 — 쏘아 터뜨리거나 베어서 갈라요!', '#ffb060'); B.slamming = true; let t = 0; const O = { m: orb, r: 9, v: new THREE.Vector3(), live: false, dead: false };
+  return { end() { B.slamming = false; if (!O.live) { scene.remove(orb); } }, update(dt) {
+    t += dt; const hp = arm.hand.getWorldPosition(_t2);
+    if (t < 1.3) { arm.sh.rotation.x += (-2.7 - arm.sh.rotation.x) * Math.min(1, dt * 4); arm.el.rotation.x += (-.6 - arm.el.rotation.x) * Math.min(1, dt * 4); orb.position.copy(hp).add(_v.set(0, 12, 0)); orb.scale.setScalar(9 * sstep(0, 1.2, t)); if (Math.random() < .5) spark(orb.position, _v.set(rnd(-8, 8), rnd(4, 12), rnd(-8, 8)), 0xffb030, .7, 0); return true; }
+    if (!O.live) { O.live = true; hostileOrbs.push(O); const aim = P.pos.clone().addScaledVector(P.vel, .8); O.v.copy(aim).sub(orb.position).normalize().multiplyScalar(85); sfx.whoosh(); B.slamming = false; }
+    arm.sh.rotation.x += (.4 - arm.sh.rotation.x) * Math.min(1, dt * 6);
+    return t < 2.2; } };
+}
+function updateOrbs(dt) {
+  for (let i = hostileOrbs.length - 1; i >= 0; i--) { const O = hostileOrbs[i], m = O.m; if (O.dead) { hostileOrbs.splice(i, 1); continue; }
+    O.v.y -= 9 * dt; m.position.addScaledVector(O.v, dt); m.rotation.y += dt * 2; if (Math.random() < .7) spark(m.position, _v.copy(O.v).multiplyScalar(-.2), 0xff9a30, .8, 0);
+    const gy = Math.max(heightAt(m.position.x, m.position.z), WATER);
+    if (m.position.distanceTo(P.pos) < O.r + 1 || m.position.y < gy + 2 || m.position.length() > 400) {   // 땅이나 나한테 닿으면 폭발
+      const at = m.position.clone(); scene.remove(m); O.dead = true; hostileOrbs.splice(i, 1);
+      impact(3); shake = Math.max(shake, 1.4); sfx.boom(1.6); comicBurst(at, '#ffb060'); shockRing(at, 60, 0xffa040); burst(at, 160, 30, 0xffa030, 1.1);
+      if (Math.abs(at.x) < 148 && Math.abs(at.z) < 148) { crater(at.clone().setY(gy), 16, 5); scorch(at.clone().setY(gy), 22); }
+      if (P.pos.distanceTo(at) < 26) hurtPlayer(32, _v.copy(P.pos).sub(at), 1.6); } }
+}
+function orbHit(pos, r, cut) {   // 내 마법이 태양에 닿으면: 베기면 반으로 갈라지고, 아니면 공중에서 터져요
+  for (const O of hostileOrbs) { if (O.dead || O.m.position.distanceTo(pos) > r + O.r) continue; O.dead = true; const at = O.m.position.clone(); scene.remove(O.m);
+    if (cut) { say('✂️ 태양을 반으로 갈랐다!', '#ffe08a'); for (const s of [-1, 1]) { const half = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 12, 0, Math.PI), sunMat); half.position.copy(at); half.rotation.y = s > 0 ? 0 : Math.PI; scene.add(half); const v = new THREE.Vector3(s * 30, 10, 0); let t = 0;
+        spells.push({ update(dt) { t += dt; v.y -= 20 * dt; half.position.addScaledVector(v, dt); half.scale.setScalar(Math.max(.01, 1 - t / 1.2)); if (Math.random() < .6) spark(half.position, _v.set(rnd(-5, 5), rnd(0, 8), rnd(-5, 5)), 0xffb030, .6, 0); if (t > 1.2) { scene.remove(half); half.geometry.dispose(); return false; } return true; } }); } }
+    else say('💥 태양을 공중에서 터뜨렸다!', '#ffe08a');
+    burst(at, 120, 26, 0xffd060, 1); shockRing(at, 40, 0xffe0a0); impact(2); sfx.boom(1.1); return true; }
+  return false;
+}
+function orbLine(o, d, len) { for (const O of hostileOrbs) { if (O.dead) continue; const rel = _t1.copy(O.m.position).sub(o), al = rel.dot(d); if (al < 0 || al > len) continue; if (rel.addScaledVector(d, -al).length() < O.r + 2) orbHit(O.m.position.clone(), 1, false); } }
+
+/* 🌟 초신성 (체력 25%): 태양 머리가 부풀며 푸른 별 → 붉은 별 → 블랙홀, 그리고 대폭발 — 건물 뒤에 숨거나 결계로 버텨요 */
+function bossNova(B) {
+  B.nova = true; endAtk(); say('🌟 초신성! 건물 뒤에 숨거나 결계를 쳐요!', '#ffd080'); sfx.domain(); let t = 0; const U = B.g.userData, ov = $('nova');
+  B.atk = { end() { U.head.scale.setScalar(1); sunMat.uniforms.uCol.value = 0; ov.style.opacity = 0; }, update(dt) {
+    t += dt; const k = Math.min(1, t / 4.2); U.head.scale.setScalar(1 + k * 2.2); sunMat.uniforms.uCol.value = k * 3; ov.style.opacity = (k * .45).toFixed(2);
+    ov.style.background = k < .33 ? 'radial-gradient(circle,#9fd0ff55,#2a60ff88)' : k < .66 ? 'radial-gradient(circle,#ff906055,#c0200088)' : 'radial-gradient(circle,#000a,#ff600044)';
+    shake = Math.max(shake, .3 + k * .6); if (Math.random() < .3) crackle(U.head.getWorldPosition(new THREE.Vector3()), 40 + k * 60, 6, 0xffc080);
+    if (t > 4.2) { const hp = U.head.getWorldPosition(new THREE.Vector3()); impact(5); shake = 2.6; slowmo = .4; sfx.boom(2.2); fovPunch = 14;
+      shockRing(_t1.copy(hp).setY(2), 420, 0xffe0a0); burst(hp, 300, 60, 0xffd080, 1.6); comicBurst(hp, '#fff0c0');
+      const hide = !losClear(hp, _t2.copy(P.pos).add(_v.set(0, 1, 0)));
+      if (barrier > 0) say('🛡️ 결계로 초신성을 버텼다!', '#9ff0ff'); else if (hide) say('🏢 건물 뒤에 숨어 피했다!', '#9ff0ff'); else hurtPlayer(48, _v.copy(P.pos).sub(hp), 2);
+      buildings.slice().sort((a, b) => a.position.distanceTo(hp) - b.position.distanceTo(hp)).slice(0, 6).forEach((b) => shatter(b, hp.clone(), 26));
+      return false; }
+    return true; } };
+}
+
 function makeSerpent() {
   const g = new THREE.Group(), { A, sph, spike, eyeOf, hb, rings } = bossKit(g);
   A(sph(2.2, 1.2, .8, 1), giantMat, 0, 1.4, 0); A(sph(1.6, 1.1, .7, .9), plateMat, 0, 2.3, -.4);
@@ -1131,7 +1222,7 @@ function skyShards(B) {   // 깨진 하늘 조각이 쏟아져요
     B.shards.push({ m, v: new THREE.Vector3(Math.cos(a) * rnd(3, 10), rnd(-2, 2), Math.sin(a) * rnd(3, 10)), w: new THREE.Vector3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2)) }); }
 }
 function bossHP() { if (!boss) return 0; let d = boss.dmg; for (const pr of others) { const b = pr.presence && pr.presence.boss; if (b && b.id === boss.id) d += clamp(+b.dmg || 0, 0, BOSS_MAX); } return Math.max(0, BOSS_MAX - d); }
-function bossHud() { if (!boss) return; $('bossfill').style.width = (bossHP() / BOSS_MAX * 100).toFixed(1) + '%'; $('bossname').textContent = boss.kind === 'mech' ? '🤖 기계 거신' : boss.form2 ? '💀 마왕 · 해골뱀 형태' : '👹 거인 마왕'; }
+function bossHud() { if (!boss) return; $('bossfill').style.width = (bossHP() / BOSS_MAX * 100).toFixed(1) + '%'; $('bossname').textContent = boss.kind === 'mech' ? '🤖 기계 거신' : '☀️ 태양 거신'; }
 /* 마왕 타격감: 맞은 자리가 파이고(구멍) 베이고(칼자국), 바위 조각이 떨어지고, 몸이 번쩍·흔들리고, 피해 숫자·진동 */
 const woundGeoH = new THREE.DodecahedronGeometry(1, 0), woundMat = new THREE.MeshBasicMaterial({ color: 0x060203, fog: false }), woundLava = new THREE.MeshBasicMaterial({ color: 0xff4a10, fog: false }), _tw = new THREE.Vector3();
 const dmgEls = []; for (let i = 0; i < 10; i++) { const d = document.createElement('div'); d.className = 'dmg'; document.body.appendChild(d); dmgEls.push({ el: d, t: 9, p: new THREE.Vector3() }); } let dmgHead = 0;
@@ -1178,7 +1269,8 @@ function bossHit(n, pos, kind = 'hole') {
   if (n >= 20) { hitstop = Math.max(hitstop, .05); shake = Math.max(shake, .5); }
   try { if (CFG.vib && navigator.vibrate) navigator.vibrate(n >= 40 ? [30, 20, 50] : n >= 15 ? 35 : 15); } catch (e) {}
   bossHud(); pres({ boss: { id: boss.id, dmg: Math.round(boss.dmg) } });
-  const hp = bossHP(); if (hp <= 0) bossDie(); else if (!boss.form2 && hp <= BOSS_MAX / 2) bossTransform(); else bossBreaks(hp / BOSS_MAX);
+  const hp = bossHP(); if (hp <= 0) bossDie(); else { if (!boss.rage && hp <= BOSS_MAX / 2) { boss.rage = true; say(boss.kind === 'mech' ? '🤖 과열 — 더 빨라진다!' : '☀️ 태양이 더 뜨겁게 타오른다 — 더 빨라져요!', '#ffb060'); }   /* 변신 대신 분노 */
+    if (boss.kind !== 'mech' && !boss.nova && hp <= BOSS_MAX * .25) bossNova(boss); bossBreaks(hp / BOSS_MAX); }
 }
 function bossBlast(at, R, power) {
   let best = 0, bp = null;
@@ -1188,7 +1280,7 @@ function bossBlast(at, R, power) {
 function endAtk() { if (boss && boss.atk && boss.atk.end) boss.atk.end(); if (boss) boss.atk = null; }
 function bossTransform() { endAtk(); boss.phase = 'transform'; boss.t = 0; boss.form2 = true; impact(5); slowmo = .5; shake = 2.4; sfx.boom(2); screenShatter(); say('💀 마왕의 껍질이 깨진다 — 2형태!', '#ff9070'); bossHud(); }
 function bossDie() { if (!boss || boss.phase === 'die') return; endAtk(); boss.phase = 'die'; boss.t = 0; impact(5); slowmo = .7; hitstop = .15; shake = 2.5; sfx.boom(2); screenShatter(); say(boss.kind === 'mech' ? '🤖 기계 거신 파괴!' : '👑 마왕 토벌!', '#ffe08a'); }
-function removeBoss(next = false) { if (!boss) return; if (next && story) { story.bossDown = true; next = false; } if (MECH) scene.remove(MECH); if (next) setTimeout(() => { if (!boss) { spawnRivals(5); say('👀 새 마법사들이 도시에 숨어들었어요', '#ffb070'); } }, 4000); endAtk(); scene.remove(boss.g); if (GIANT) scene.remove(GIANT); killTear(boss.tear); boss.shards.forEach((s) => scene.remove(s.m)); boss = null; $('bossbar').style.display = 'none'; }
+function removeBoss(next = false) { if (!boss) return; hostileOrbs.forEach((O) => scene.remove(O.m)); hostileOrbs.length = 0; $('nova').style.opacity = 0; sunMat.uniforms.uCol.value = 0; if (next && story) { story.bossDown = true; next = false; } if (MECH) scene.remove(MECH); if (next) setTimeout(() => { if (!boss) { spawnRivals(5); say('👀 새 마법사들이 도시에 숨어들었어요', '#ffb070'); } }, 4000); endAtk(); scene.remove(boss.g); if (GIANT) scene.remove(GIANT); killTear(boss.tear); boss.shards.forEach((s) => scene.remove(s.m)); boss = null; $('bossbar').style.display = 'none'; }
 function updateBoss(dt) {
   if (!boss) return; const B = boss, g = B.g, U = g.userData; B.t += dt;
   U.rings.forEach((m, i) => m.rotateZ(dt * (i % 2 ? -.35 : .45)));
@@ -1214,7 +1306,7 @@ function updateBoss(dt) {
     if (t < 3.9) g.position.y = 600; else if (t < 5.0) g.position.y = 600 - ss(3.9, 5.0, t) * 190;   // 손으로 틈을 잡고 몸을 끌어내려요
     else { const k = Math.min(1, (t - 5.0) / 1.4); g.position.y = 410 + (BOSS_HOME.y - 410) * k * k; }
     if (t > 6.4) { B.phase = 'fight'; R.sh.scale.y = L.sh.scale.y = 1; R.sh.rotation.set(0, 0, 0); L.sh.rotation.set(0, 0, 0); impact(4); shake = 2.2; slowmo = .4; sfx.boom(2); shockRing(_t1.set(0, 4, -100), 300, 0xff3030);
-      crater(_t1.set(0, 0, -80), 26, 6); burst(_t1.set(0, 10, -90), 300, 50, 0xff6030, 1.5); boss.t0 = time; say(boss.kind === 'mech' ? '⚔️ 약점: 청록 눈 · 가슴 동력로' : '⚔️ 약점: 불타는 눈 · 가슴 용암 핵 · 등 뒤', '#ffb0b0'); }
+      crater(_t1.set(0, 0, -80), 26, 6); burst(_t1.set(0, 10, -90), 300, 50, 0xff6030, 1.5); boss.t0 = time; say(boss.kind === 'mech' ? '⚔️ 약점: 청록 눈 · 가슴 동력로' : '⚔️ 약점: 태양 머리 · 가슴 용암 핵 · 등 뒤', '#ffb0b0'); }
     return;
   }
   if (B.phase === 'transform') {   // 바위 껍질이 무너지고 땅에서 해골뱀이 솟아요
@@ -1232,16 +1324,17 @@ function updateBoss(dt) {
   }
   B.tear.scale.x = Math.max(.01, B.tear.scale.x - dt * .25);
   g.position.y = BOSS_HOME.y + Math.sin(B.t * .5) * 2; { const want = Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z); B.yaw = B.yaw ?? want; let d = want - B.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); B.yaw += clamp(d, -.32 * dt, .32 * dt); g.rotation.y = B.yaw; }   // 천천히 돌아서 등 뒤로 파고들 수 있어요
-  if (U.arms && !B.slamming) U.arms.forEach((a, i) => { const s = i ? -1 : 1, w = B.t * .9 + i * Math.PI;   // 팔을 크게 휘두르며 위협
+  const walking = U.arms && U.legs && !B.slamming && bossWalk(B, dt);   // 멀면 무겁게 걸어와요
+  if (!walking && U.arms && !B.slamming) U.arms.forEach((a, i) => { const s = i ? -1 : 1, w = B.t * .9 + i * Math.PI;   // 팔을 크게 휘두르며 위협
     a.sh.rotation.set(Math.sin(w) * .5 - .15, 0, s * (.38 + Math.sin(B.t * .6 + i) * .22)); a.sh.scale.set(1, 1, 1); a.el.rotation.x = -.35 - Math.max(0, Math.sin(w)) * .7; });
-  if (U.legs) {   // 무게 실린 자세 + 주기적인 발 구르기
+  if (!walking && U.legs) {   // 무게 실린 자세 + 주기적인 발 구르기
     B.stompT = (B.stompT ?? 4) - dt; if (B.stompT < 0 && !B.stomp) { B.stomp = { i: Math.random() < .5 ? 0 : 1, t: 0 }; B.stompT = rnd(4, 7); }
     U.legs.forEach((L, i) => { const st = B.stomp && B.stomp.i === i ? Math.sin(Math.min(1, B.stomp.t / 1.1) * Math.PI) : 0; L.hip.rotation.x = -.12 - .55 * st; L.knee.rotation.x = .25 + 1 * st; L.foot.rotation.x = -.12 - .4 * st; });
     if (B.stomp) { B.stomp.t += dt; if (B.stomp.t > 1.1) { const fp = U.legs[B.stomp.i].foot.getWorldPosition(new THREE.Vector3()); fp.y = Math.max(heightAt(fp.x, fp.z), WATER);
       shockRing(fp, 120, 0xff6030); shake = Math.max(shake, 1.3); sfx.boom(1.3); burst(fp, 120, 30, 0xff7a30, 1); if (Math.abs(fp.x) < 148 && Math.abs(fp.z) < 148) crater(fp, 20, 5); B.stomp = null; } }
     g.rotation.z = Math.sin(B.t * .7) * .035; }
-  if (!B.atk) { B.atkT -= dt; if (B.atkT < 0) { const r = Math.random(); B.atk = r < .38 ? bossZolt(B) : r < .6 ? bossSlam(B) : r < .88 ? bossSwipe(B) : bossSummon(B); } }
-  else if (!B.atk.update(dt)) { B.atk = null; B.atkT = rnd(B.form2 ? 1.8 : 2.5, B.form2 ? 3.2 : 4.5); }
+  if (!B.atk) { B.atkT -= dt; if (B.atkT < 0) { const r = Math.random(); B.atk = r < .3 ? bossZolt(B) : r < .48 ? bossSlam(B) : r < .68 ? bossSwipe(B) : r < .9 && B.kind !== 'mech' ? bossSunThrow(B) : r < .9 ? bossSwipe(B) : bossSummon(B); } }
+  else if (!B.atk.update(dt)) { B.atk = null; B.atkT = rnd(B.form2 ? 1.8 : 2.5, B.form2 ? 3.2 : 4.5) * (B.rage ? .65 : 1); }
 }
 const bossCasts = [];
 function bossZolt(B) {   // 붉은 졸트라크: 검은 마법진 장전 → 붉은 빔 (2형태는 5연발)
@@ -1739,13 +1832,13 @@ function cleaveDrawn(pts, pw) {
     for (const e of hitE) if (enemies.includes(e)) { for (let i = 0; i < (isTouch ? 8 : 12); i++) addChunk(_tw.copy(e.s.position).add(_v.set(rnd(-.8, .8), rnd(.5, 2.5), rnd(-.8, .8))), _v2.set(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(.35, .8), ENEMY_CHUNK); hitEnemy(e, true, P.pos); burst(e.s.position, 30, 14, 0xffffff, .5); }   // 베인 적에서 파편이 떨어져요
     let budget = 70 * pw, lastB = null; for (const p of hitBoss) { if (budget <= 0) break; if (lastB && lastB.distanceTo(p) < 6) continue; const d = Math.min(budget, 14 * pw); budget -= d; bossHit(d, p, 'cut'); lastB = p; }
     let last = null; for (const p of trench) if (!last || last.distanceTo(p) > 3) { crater(p, 2.4 * pw, 3.4 * pw, true); last = p; }   // 땅에 그은 선 모양 그대로 물길이 생겨요
-    world.forEach((p, i) => { if (i % 2 === 0) burst(p, 12, 10, 0xdff4ff, .4); });
+    world.forEach((p, i) => { orbHit(p, 8, true); if (i % 2 === 0) burst(p, 12, 10, 0xdff4ff, .4); });
   }, 270);
 }
 
 
 function bossJoltUndo() { if (boss && boss.jo) boss.g.position.sub(boss.jo); }
-function bossJoltApply(raw) { if (!boss) return; const B = boss;
+function bossJoltApply(raw) { SUN_U.uTime.value = time; if (!boss) return; const B = boss; SUN_U.uHeat.value = B.rage ? 1.5 : 1;
   for (const F of B.g.userData.fingers || []) { const c = B.slamming ? 1 : B.phase === 'enter' ? .2 : .35 + .3 * Math.sin(time * 1.6 + F.i * .7 + F.s); F.f1.rotation.x = .25 + c * .7; F.f2.rotation.x = .3 + c * .9 + Math.sin(time * 2.3 + F.i) * .08; }   /* 손가락 마디가 쥐었다 폈다 */
   B.jo = B.jo || new THREE.Vector3(); B.jolt = Math.max(0, (B.jolt || 0) - raw * .35);
   B.jo.set(rnd(-1, 1), rnd(-.4, .4), rnd(-1, 1)).multiplyScalar(B.jolt * BOSS_S * .5); B.g.position.add(B.jo); }   // 맞으면 몸이 움찔
@@ -1889,7 +1982,7 @@ function makeMech() {
 const STORY = [
   { title: '서장 · 봉인의 마법', lines: ['천 년 전, 용사 일행은 하늘 너머의 마왕을 봉인했다.', '봉인의 열쇠는 단 하나의 살인 마법 — 졸트라크.', '그리고 오늘, 그 마법을 물려받은 마지막 마법사가 바로 너다.'], goal: null },
   { title: '1장 · 잿빛 교단', lines: ['봉인을 풀려는 잿빛 교단의 마법사들이 도시에 숨어들었다.', '그들은 건물 뒤에 숨어 너를 노린다. 먼저 찾아내라.', '목표: 숨은 교단 마법사 5명 쓰러뜨리기'], goal: 'rivals', n: 5 },
-  { title: '2장 · 하늘이 깨지는 날', lines: ['교단의 마지막 주문이 하늘 꼭대기를 깨뜨렸다.', '균열 사이로 산보다 큰 손이 내려온다 — 거인 마왕.', '목표: 거인 마왕 토벌 (몸을 부수면 정체를 드러낸다)'], goal: 'boss', kind: 'golem' },
+  { title: '2장 · 하늘이 깨지는 날', lines: ['교단의 마지막 주문이 하늘 꼭대기를 깨뜨렸다.', '균열 사이로 산보다 큰 손이 내려온다 — 머리 대신 태양이 타오르는 거신.', '목표: 태양 거신 토벌 (던지는 태양은 베어서 가를 수 있다)'], goal: 'boss', kind: 'golem' },
   { title: '3장 · 균열 너머의 쇳소리', lines: ['마왕은 쓰러졌다. 그런데 깨진 하늘이 닫히지 않는다.', '균열 너머에서 쇠가 갈리는 소리가 들린다… 누군가 마왕의 심장을 가져갔다.', '교단 잔당이 다시 모였다. 목표: 교단 마법사 7명 쓰러뜨리기'], goal: 'rivals', n: 7 },
   { title: '4장 · 기계 거신', lines: ['마왕의 심장을 엔진으로 삼은 거대한 기계가 균열을 뚫고 내려온다.', '마법을 모르는 강철의 거신. 팔 대포로 붉은 졸트라크를 흉내 낸다.', '목표: 기계 거신 파괴'], goal: 'boss', kind: 'mech' },
   { title: '종장 · 여정은 계속된다', lines: ['기계 거신이 무너지고, 하늘의 균열이 천천히 닫혔다.', '하지만 마법사의 여행은 여기서 끝나지 않는다.', '자유 모드가 열렸다. 다음 이야기 「영역의 계승자」는 팟게임에서 이어진다.'], goal: 'end' },
@@ -2199,7 +2292,7 @@ function tick() {
   if (shake > 0) { camera.position.add(_v.set(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake, rnd(-.5, .5) * shake)); shake = Math.max(0, shake - raw * 2.5); }
   sun.position.copy(P.pos).add(_v.set(40, 80, 25)); sun.target.position.copy(P.pos);
 
-  updateAim(); updateLock(raw); updateSlashWin(raw); updateStory(); updateStoryHud(); updateCharge(raw); updateSkillCharge(raw); darkTarget = 0; updateBarrier(raw); bossJoltUndo(); updateBoss(dt); bossJoltApply(raw); updateNet(raw); updateDmg(raw);
+  updateAim(); updateLock(raw); updateSlashWin(raw); updateStory(); updateStoryHud(); updateCharge(raw); updateSkillCharge(raw); darkTarget = 0; updateBarrier(raw); bossJoltUndo(); updateBoss(dt); bossJoltApply(raw); updateOrbs(dt); updateNet(raw); updateDmg(raw);
   if (!boss && started && bossAuto > 0) { bossAuto -= raw; if (bossAuto <= 0) summonBoss(); }   // 시작 50초 뒤 마왕 등장
   for (let i = spells.length - 1; i >= 0; i--) if (!spells[i].update.call(spells[i], dt)) spells.splice(i, 1);
   darkK += (darkTarget - darkK) * Math.min(1, raw * 3); hemi.intensity = 1.15 * (1 - .6 * darkK); sun.intensity = 2.2 * (1 - .7 * darkK);
@@ -2220,4 +2313,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

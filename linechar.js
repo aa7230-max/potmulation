@@ -233,7 +233,8 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     const act = castK >= 0.3 && castK < 0.68 ? Math.sin((castK - 0.3) / 0.38 * Math.PI) : 0;                     // action
     const fam = { fire: 'throw', frost: 'throw', meteor: 'throw', blackhole: 'throw', bigslash: 'slash',
       voidgrip: 'summon', kon: 'summon', sinkhole: 'summon', domain: 'summon',
-      aptdrop: 'slam', terra: 'slam', tidal: 'slam', firewave: 'slam', runebeam: 'slam', barrier: 'ward' }[M.castKey] || null;
+      aptdrop: 'slam', terra: 'slam', tidal: 'slam', firewave: 'slam', runebeam: 'slam', barrier: 'ward',
+      zolt: 'throw', zoltc: 'throw', cleave: 'slash', thunder: 'summon', wind: 'summon', earth: 'slam', sun: 'summon' }[M.castKey] || null;   // 이 게임 스킬들도 자세를 갖게
     const chLv = Math.max(0, Math.min(1, M.chargeLv || 0));
     const emoAge = M.emotionAt ? now - M.emotionAt : 99;
     const emoK = emoAge < 1.1 ? Math.sin(Math.min(1, emoAge / 1.1) * Math.PI) : 0;
@@ -294,7 +295,7 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
       const sw = anim.armSwing[i];
       A.sh.rotation.x = sw;
       A.sh.rotation.z = A.sx * (0.10 + Math.abs(sw) * 0.10 + dashK * 0.18);
-      A.el.rotation.x = -0.18 - Math.max(0, -sw) * 0.55 - moveK * 0.22 + Math.sin(t * 2.2 + i * 3) * 0.05;
+      A.el.rotation.x = -0.18 - Math.max(0, -sw) * 0.55 - moveK * 0.22 - runK * gndK * 0.95 * (RS > 1 ? 1 : 0) + Math.sin(t * 2.2 + i * 3) * 0.05;   // 달릴 땐 팔꿈치를 접어 펌프
       A.el.scale.y = 1 + Math.abs(anim.armVel[i]) * 0.045;         // 팔 늘어남
       A.wr.rotation.x = Math.sin(t * 2.6 + i * 2.1) * 0.14 - anim.armVel[i] * 0.16;   // 손목 늦은 흔들림
       A.wr.rotation.z = A.sx * Math.sin(t * 1.8 + i) * 0.08;

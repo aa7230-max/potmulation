@@ -428,16 +428,16 @@ function speedStreak(dir) {   // 몸 옆을 스치는 가는 검은 선
 const ghostMat = new THREE.MeshBasicMaterial({ color: 0x5a86ff, transparent: true, opacity: .35, depthWrite: false });   // 몸 색 반투명 잔상
 const heroNodes = []; hero.traverse((o) => heroNodes.push(o));
 const afterImgs = [];
-for (let i = 0; i < (isTouch ? 3 : 4); i++) {   // 잔상용 복제본 (재질만 반투명 청록)
+for (let i = 0; i < (isTouch ? 6 : 7); i++) {   // 잔상용 복제본 (재질만 반투명 청록)
   const ud = hero.userData; hero.userData = {}; const gh = hero.clone(); hero.userData = ud;
   const nodes = []; gh.traverse((o) => { nodes.push(o); if (o.isMesh) { o.material = ghostMat.clone(); o.onBeforeRender = () => {}; o.castShadow = false; } });
   (ud.ground || []).forEach(([m]) => { const k = heroNodes.indexOf(m); if (k >= 0) nodes[k].visible = false; });
   gh.visible = false; scene.add(gh); afterImgs.push({ g: gh, nodes, t: 9 });
 }
 let afterHead = 0;
-function spawnAfter() { const G = afterImgs[afterHead]; afterHead = (afterHead + 1) % afterImgs.length; if (!G) return;
+function spawnAfter(op = .38) { const G = afterImgs[afterHead]; afterHead = (afterHead + 1) % afterImgs.length; if (!G) return;
   for (let i = 0; i < heroNodes.length && i < G.nodes.length; i++) { const a = heroNodes[i], b = G.nodes[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
-  G.g.visible = true; G.t = 0; }
+  G.g.visible = true; G.t = 0; G.op = op; }
 function updateAcro(dt) {
   const sup = supportH(P.pos.x, P.pos.z);
   const alt = P.pos.y - sup, hsp = Math.hypot(P.vel.x, P.vel.z); hero.userData.alt = alt;   // 지붕 위에 서 있어도 땅으로 쳐요
@@ -457,6 +457,7 @@ function updateAcro(dt) {
     if ((ACR.t * 60 | 0) % 3 === 0) spawnAfter();
     if (k >= 1) ACR.kind = null; }
   else if (P.dash > 0 && (ACR.ghostT += dt) > .035) { ACR.ghostT = 0; spawnAfter(); }
+  else if (hsp > (P.grounded ? 7 : 18) && (ACR.ghostT += dt) > (P.grounded ? .075 : .06)) { ACR.ghostT = 0; spawnAfter(P.grounded ? .2 : .26); }   /* 빨리 달리거나 날 때도 옅은 잔상이 남아요 */
   let sx = 1, sy = 1, sz = 1, ry = 0;
   if (ACR.dash) { const D = ACR.dash; D.t += dt; const t = D.t;
     ry = Math.atan2(D.dir.x, D.dir.z) - hero.rotation.y;   // 늘어나는 방향 = 대시 방향
@@ -469,7 +470,7 @@ function updateAcro(dt) {
   acroS.rotation.y = ry; acroS.scale.set(sx, sy, sz); acroIn.rotation.y = -ry;
   acro.position.y = 1 - ACR.sink * .45 + (ACR.kind === 'flip' || ACR.kind === 'cart' ? Math.sin(Math.min(1, ACR.t / ACR.dur) * Math.PI) * .6 : 0);
   if (P.dash > 0 && Math.random() < .8) { const b = _t1.copy(P.pos).add(_v.set(rnd(-.6, .6), rnd(.4, 2), rnd(-.6, .6))); spark(b, _v2.copy(P.vel).multiplyScalar(-.35), 0xdff4ff, .25, 0); }   // 속도선
-  for (const G of afterImgs) { if (G.t > .3) { if (G.g.visible) G.g.visible = false; continue; } G.t += dt; const op = .38 * (1 - G.t / .3); G.g.traverse((o) => { if (o.isMesh) o.material.opacity = op; }); }
+  for (const G of afterImgs) { if (G.t > .3) { if (G.g.visible) G.g.visible = false; continue; } G.t += dt; const op = (G.op ?? .38) * (1 - G.t / .3); G.g.traverse((o) => { if (o.isMesh) o.material.opacity = op; }); }
 }
 
 function castPose(key) { const M = hero.userData.motion; if (M) { M.castKey = key; M.castAt = performance.now() * .001; } camKick = Math.max(camKick, .5); P.vel.addScaledVector(aimDir(), -3); castGlowT = .45; castSeal(key); }   // 시전 반동 · 카메라 킥 · 손 빛
@@ -481,9 +482,13 @@ trailGeo.setAttribute('position', new THREE.BufferAttribute(trailArr, 3)); trail
 { const idx = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trailGeo.setIndex(idx); for (let i = 0; i < TN; i++) trailA[i * 2] = trailA[i * 2 + 1] = 1 - i / (TN - 1); }
 const trail = new THREE.Mesh(trailGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
   vertexShader: 'attribute float alpha; varying float va; void main(){va=alpha; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'varying float va; void main(){gl_FragColor=vec4(vec3(1.4),pow(va,.7));}' }));
+  uniforms: { uK: { value: 0 } }, fragmentShader: 'uniform float uK; varying float va; void main(){gl_FragColor=vec4(vec3(1.4),pow(va,.7)*uK);}' }));   /* 대시할 때만 보여요 */
 trail.frustumCulled = false; scene.add(trail);
 function updateTrail() {
+  const U = trail.material.uniforms.uK, on = P.dash > 0;
+  U.value = on ? Math.min(1, U.value + .25) : Math.max(0, U.value - .06);
+  if (U.value <= 0) { for (const q of trailPts) q.copy(P.pos).add(_v.set(0, .9, 0)); trail.visible = false; return; }   /* 대시가 아닐 땐 선을 접어 둬요 */
+  trail.visible = true;
   trailPts.unshift(trailPts.pop().copy(P.pos).add(_v.set(0, .9, 0)));
   for (let i = 0; i < TN; i++) {
     const a = trailPts[i], b = trailPts[Math.min(i + 1, TN - 1)], pv = trailPts[Math.max(i - 1, 0)];
@@ -2436,7 +2441,7 @@ function tick() {
     { const head = _t2.copy(P.pos).add(_v.set(0, 2.2, 0)), f = segBuildings(head, camera.position); if (f < 1) { camera.position.lerpVectors(head, camera.position, Math.max(.08, f - .04)); camPos.copy(camera.position); } }   // 벽 뒤로 카메라가 들어가지 않게
     camera.lookAt(_t2.copy(P.pos).add(_v.set(0, 2.2, 0)).addScaledVector(BACK, -6));
   }
-  camKick *= Math.pow(.01, raw); hero.visible = trail.visible = !fp;
+  camKick *= Math.pow(.01, raw); hero.visible = !fp; if (fp) trail.visible = false;
   const fovT = scope ? 22 : (P.dash > 0 ? 92 : 70 + Math.min(10, P.vel.length() * .2)) + fovPunch; fovPunch *= Math.pow(.05, raw); camera.fov += (fovT - camera.fov) * Math.min(1, raw * 6); camera.updateProjectionMatrix();
   if (shake > 0) { camera.position.add(_v.set(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake, rnd(-.5, .5) * shake)); shake = Math.max(0, shake - raw * 2.5); }
   sun.position.copy(P.pos).add(_v.set(40, 80, 25)); sun.target.position.copy(P.pos);

@@ -406,7 +406,7 @@ const handGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color
 scene.add(hero);
 const P = { pos: new THREE.Vector3(0, 3, 0), vel: new THREE.Vector3(), yaw: 0, pitch: -.15, dash: 0, knock: 0 };
 /* ---------- 🤸 곡예 동작: 대시 공중제비·옆돌기, 점프 플립, 슈퍼히어로 착지, 맞으면 회전하며 날아감, 잔상 ---------- */
-hero.userData.speedScale = 4; hero.userData.cadence = 1.7; hero.userData.runStyle = 1.45;   // 땅에서 영상처럼 크게 뛰어요
+hero.userData.speedScale = 1.7; hero.userData.cadence = 1.1; hero.userData.runStyle = 1.25;   // 땅에서 영상처럼 크게 뛰어요
 const acro = new THREE.Group(); acro.position.y = 1; hero.add(acro); const acroS = new THREE.Group(), acroIn = new THREE.Group(); acro.add(acroS); acroS.add(acroIn);
 { const gnd = new Set((hero.userData.ground || []).map(([m]) => m)); for (const c of [...hero.children]) if (c !== acro && !gnd.has(c)) { c.position.y -= 1; acroIn.add(c); } }
 const ACR = { kind: null, t: 0, dur: 0, ax: 'x', sg: 1, turns: 1, lean: 0, leanV: 0, prevAlt: 0, prevVy: 0, air: 0, flipped: false, sink: 0, ghostT: 0, knock: 0 };
@@ -1188,7 +1188,7 @@ function bossWalk(B, dt) {
   const prev = B.wph || 0; B.wph = prev + speed * dt / stride * Math.PI;
   U.legs.forEach((L, i) => { const ph = B.wph + i * Math.PI, sw = Math.sin(ph) * .32 * B.walkK, lift = Math.max(0, Math.cos(ph)) * B.walkK;
     L.hip.rotation.x = -.12 - sw * 1.25; L.knee.rotation.x = .3 + lift * 1.25; L.foot.rotation.x = -.15 + sw * .7 - lift * .45; });
-  U.arms.forEach((a, i) => { const ph = B.wph + (i ? 0 : Math.PI); a.sh.rotation.set(Math.sin(ph) * .55 * B.walkK - .15, 0, (i ? -1 : 1) * (.28 + Math.abs(Math.sin(ph)) * .08)); a.el.rotation.x = -.45 - Math.max(0, Math.sin(ph)) * .85 * B.walkK; });
+  U.arms.forEach((a, i) => { const ph = B.wph + (i ? 0 : Math.PI); const kf = Math.min(1, dt * 6); a.sh.rotation.x += (Math.sin(ph) * .55 * B.walkK - .15 - a.sh.rotation.x) * kf; a.sh.rotation.y *= 1 - kf; a.sh.rotation.z += ((i ? -1 : 1) * (.28 + Math.abs(Math.sin(ph)) * .08) - a.sh.rotation.z) * kf; a.el.rotation.x += (-.45 - Math.max(0, Math.sin(ph - .7)) * .85 * B.walkK - a.el.rotation.x) * kf; });
   g.position.y = BOSS_HOME.y - Math.abs(Math.sin(B.wph)) * 6 * B.walkK + 4 * B.walkK;   // 걸음마다 몸이 오르내려요
   g.rotation.z = Math.sin(B.wph) * .05 * B.walkK;
   if (Math.floor(prev / Math.PI) !== Math.floor(B.wph / Math.PI)) {   // 발이 땅에 닿는 순간
@@ -1421,8 +1421,14 @@ function updateBoss(dt) {
   B.tear.scale.x = Math.max(.01, B.tear.scale.x - dt * .25);
   g.position.y = BOSS_HOME.y + Math.sin(B.t * .5) * 2; { const want = Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z); B.yaw = B.yaw ?? want; let d = want - B.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); B.yaw += clamp(d, -.32 * dt, .32 * dt); g.rotation.y = B.yaw; }   // 천천히 돌아서 등 뒤로 파고들 수 있어요
   const walking = U.arms && U.legs && !B.slamming && bossWalk(B, dt);   // 멀면 무겁게 걸어와요
-  if (!walking && U.arms && !B.slamming) U.arms.forEach((a, i) => { const s = i ? -1 : 1, w = B.t * .9 + i * Math.PI;   // 팔을 크게 휘두르며 위협
-    a.sh.rotation.set(Math.sin(w) * .5 - .15, 0, s * (.38 + Math.sin(B.t * .6 + i) * .22)); a.sh.scale.set(1, 1, 1); a.el.rotation.x = -.35 - Math.max(0, Math.sin(w)) * .7; });
+  if (!walking && U.arms && !B.slamming) { const pd = Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z), reach = pd < 150, kf = Math.min(1, dt * 4);
+    U.arms.forEach((a, i) => { const s = i ? -1 : 1, w = B.t * .9 + i * Math.PI;
+      const tx = reach ? -2.0 + (i ? -1 : 1) * Math.sin(B.t * 1.3 + i) * .5 : Math.sin(w) * .5 - .15;   /* 가까우면 두 팔을 들어 번갈아 움켜쥐려 해요 */
+      const tz = s * (reach ? .32 + Math.sin(B.t * .9 + i) * .12 : .38 + Math.sin(B.t * .6 + i) * .22), te = reach ? -.55 + Math.sin(B.t * 1.7 + i * 2) * .35 : -.3 - Math.max(0, Math.sin(w - .7)) * .7;   /* 팔꿈치는 한 박자 늦게 */
+      a.sh.rotation.x += (tx - a.sh.rotation.x) * kf; a.sh.rotation.y += (0 - a.sh.rotation.y) * kf; a.sh.rotation.z += (tz - a.sh.rotation.z) * kf; a.sh.scale.lerp(_v.set(1, 1, 1), kf); a.el.rotation.x += (te - a.el.rotation.x) * Math.min(1, dt * 5); }); }
+  if (U.head && B.phase === 'fight') { const wy = clamp(Math.atan2(Math.sin(Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z) - g.rotation.y), Math.cos(Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z) - g.rotation.y)), -.65, .65);
+    const wp = clamp(Math.atan2(P.pos.y - (g.position.y + 9.6 * BOSS_S), Math.max(40, Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z))), -.5, .35);
+    U.head.rotation.y += (wy - U.head.rotation.y) * Math.min(1, dt * 3); U.head.rotation.x += (-wp - U.head.rotation.x) * Math.min(1, dt * 2.6); }   /* 머리가 나를 늦게 따라 노려봐요 */
   if (!walking && U.legs) {   // 무게 실린 자세 + 주기적인 발 구르기
     B.stompT = (B.stompT ?? 4) - dt; if (B.stompT < 0 && !B.stomp) { B.stomp = { i: Math.random() < .5 ? 0 : 1, t: 0 }; B.stompT = rnd(4, 7); }
     U.legs.forEach((L, i) => { const st = B.stomp && B.stomp.i === i ? Math.sin(Math.min(1, B.stomp.t / 1.1) * Math.PI) : 0; L.hip.rotation.x = -.12 - .55 * st; L.knee.rotation.x = .25 + 1 * st; L.foot.rotation.x = -.12 - .4 * st; });
@@ -2148,7 +2154,7 @@ function setupSettings() {
 
 /* ---------- 스킬 버튼 (졸트라크 버튼은 누르고 있으면 기 모으기) ---------- */
 const SK_LIST = SKILLS.filter((s) => !s.hide); let curSkill = (() => { try { return localStorage.getItem('potmul_skill') || 'fire'; } catch (e) { return 'fire'; } })(); if (!SK[curSkill]) curSkill = 'fire';
-$('sk').innerHTML = '<button id="dashb" data-k="dash">💨<small>대시</small></button><button id="skm"><span id="skme"></span><small id="skmn"></small><i></i></button><button id="zolt" data-k="zolt">졸트라크<br><small style="position:static;font-size:9px">길게=대폭발</small></button>';
+$('sk').innerHTML = '<button id="zolt" data-k="zolt">졸트<br>라크<small style="position:static;display:block;font-size:7.5px">길게=폭발</small></button><button id="skm"><span id="skme"></span><small id="skmn"></small><i></i></button><button id="dashb" data-k="dash">💨<small>대시</small></button>';
 $('wheel').innerHTML = SK_LIST.map((s, i) => `<button data-k="${s.key}">${s.em}<small>${i + 1} ${s.kr}</small><i></i></button>`).join('');
 const held = {}, skc = { key: null, t: 0, circ: null, ding: 0 };
 const SKC_COL = { cleave: 0xdff4ff, sun: 0xffc040, thunder: 0xbfe4ff, wind: 0xe8fff4, earth: 0xd8c8a0, fire: 0xff7a2a, blackhole: 0xc9a8ff, kon: 0xff6a3a, aptdrop: 0xffe2a0, sinkhole: 0xb28cff, barrier: 0x9fe8ff };
@@ -2396,7 +2402,7 @@ function tick() {
   if (keys.Space || held.up) MV.y += 1; if (keys.ControlLeft || keys.KeyC || held.down) MV.y -= 1;
   if (P.down > 0) MV.set(0, 0, 0);
   if (keys.ShiftLeft && MV.lengthSq() > 0 && P.dash <= 0) { P.dash = .35; sfx.whoosh(); acroOnDash(_t2.copy(MV).setY(0).normalize()); }
-  let speed = 22; if (P.dash > 0) { P.dash -= dt; speed = 70; }
+  let speed = P.grounded ? 10.5 : 22; if (P.dash > 0) { P.dash -= dt; speed = P.grounded ? 46 : 70; }   /* 땅: 팟게임 비율의 달리기 속도 */
   if (P.knock > 0) { P.knock -= dt; P.vel.y -= 28 * dt; } else if (MV.lengthSq() > 0) { if (MV.length() > 1) MV.normalize(); const vy = P.vel.y; P.vel.lerp(MV.multiplyScalar(speed), Math.min(1, dt * (P.dash > 0 ? 7 : 2.2))); if (MV.y === 0) P.vel.y = vy; } else { const vy = P.vel.y; P.vel.multiplyScalar(Math.pow(.35, dt)); P.vel.y = vy; }   // 묵직한 가속·관성
   { const st = Math.max(1, Math.min(8, Math.ceil(P.vel.length() * dt / .35)));   // 빠르게 움직여도 벽을 뚫지 않게 잘게 나눠 이동
     for (let si = 0; si < st; si++) { P.pos.addScaledVector(P.vel, dt / st); if (collideBuildings()) break; } }
@@ -2411,7 +2417,9 @@ function tick() {
   P.pos.x = clamp(P.pos.x, -205, 205); P.pos.z = clamp(P.pos.z, -205, 205);   // 맵 밖 들판까지 날아가 마왕 뒤로 돌 수 있어요
   collideBuildings();
   hero.position.copy(P.pos); updateAcro(dt);
-  hero.rotation.y = P.yaw + Math.PI;
+  { const hs = Math.hypot(P.vel.x, P.vel.z), M0 = hero.userData.motion, casting = (M0 && M0.castAt && performance.now() * .001 - M0.castAt < .7) || skc.key || charge.on || slashWin;
+    const want = casting || hs < 1.5 ? P.yaw + Math.PI : Math.atan2(P.vel.x, P.vel.z);   /* 팟게임처럼 이동 방향을 바라봐요 */
+    P.face = P.face ?? want; let dd = want - P.face; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); P.face += dd * Math.min(1, raw * (casting ? 16 : 10)); hero.rotation.y = P.face; }
   boilT -= raw; if (boilT < 0) { boilT = .09; for (const m of inkParts) m.scale.setScalar(rnd(1.1, 1.19)); }   // 선 떨림(손그림 보일)
   castGlowT = Math.max(0, castGlowT - raw); { const on = charge.on ? Math.min(1, charge.t * 2) : castGlowT / .45;
     handGlow.position.copy(P.pos).add(_v.set(0, 1.7, 0)).addScaledVector(aimDir(), 1.1).addScaledVector(Rt, .45); handGlow.material.opacity = on * .9; handGlow.scale.setScalar(1.6 + on * 1.6 + Math.sin(time * 30) * .15); }

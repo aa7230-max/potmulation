@@ -46,8 +46,8 @@ body.touch #ud{display:flex}
 #sk button small{position:absolute;left:0;right:0;bottom:2px;font-size:8px;font-weight:600;opacity:.85}
 #sk button::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(#ffd36acc calc(var(--ch,0)*360deg),transparent 0);mix-blend-mode:screen;pointer-events:none}
 #sk button i{position:absolute;inset:0;background:conic-gradient(#000b calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
-#sk #dashb{align-self:end;background:#2a3a4acc}
-#sk #zolt{grid-column:4/6;justify-self:end;width:68px;height:68px;font-size:12px;background:#1b5d8acc;border-color:#9ef}
+#sk #dashb{width:70px;height:70px;font-size:26px;background:#2a3a4acc;border-color:#cfe}   /* 대시: 오른쪽 끝 큰 버튼 */
+#sk #zolt{width:56px;height:56px;font-size:11px;line-height:1.1;background:#1b5d8acc;border-color:#9ef}
 #move{position:fixed;right:8px;bottom:196px;display:none;flex-direction:row;gap:6px}
 #move button{width:44px;height:44px;font-size:12px}
 #stick{position:fixed;left:22px;bottom:22px;width:110px;height:110px;border-radius:50%;border:1px solid #fff4;display:none;pointer-events:none}
@@ -102,7 +102,7 @@ body.hand #seal{display:block}
 <div id="invhost" style="display:none"><button id="invmake">방 만들기</button><p>또는 받은 코드로 참가</p><input id="invin" maxlength="8" placeholder="방 코드" autocomplete="off"><button id="invjoin">참가</button></div>
 <div>방 코드 <span id="invcode">-</span></div><input id="invurl" readonly><button id="invshare">🔗 링크 보내기</button><button id="netmode">🤝 협동</button><small>방장이 협동 ⇄ 대전을 바꿀 수 있어요 · 최대 3명</small><button id="invclose">닫기</button></div>
 <script type="importmap">
-{"imports":{"three":"./lib/three/build/three.module.js",
+{"imports":{"three":"./lib/three/three.module.js",
 "three/addons/":"./lib/three/jsm/"}}
 </script>
 <script type="module" src="game.js"></script>

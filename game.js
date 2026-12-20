@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createLineHero } from './linechar.js';
 import { matchVoiceSkill, parseVoiceSequence } from './voice.js';
 
@@ -39,7 +40,7 @@ const saveCfg = () => { try { localStorage.setItem('potmul_cfg', JSON.stringify(
 /* ---------- 렌더러 · 품질 자동 조절 ---------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1 : 1.25) : 2;   // 갤럭시 탭처럼 큰 화면은 해상도를 낮춰 빠르게
+const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1.25 : 1.6) : 2;   // 화질을 한 단계 올렸어요 (느리면 자동으로 낮춰요)   // 갤럭시 탭처럼 큰 화면은 해상도를 낮춰 빠르게
 let pr = Math.min(devicePixelRatio, CFG.q === 'high' ? 2 : CFG.q === 'low' ? .75 : PR_MAX);
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2225,7 +2226,7 @@ function skillChargeStart(k) {   // 길게 누를수록 더 세고 크게 (최�
   if (k === 'wind') gravStart();
 }
 function skillChargeEnd() {
-  if (!skc.key) return; const k = skc.key, pw = 1 + Math.min(1, skc.t / 1.2), held2 = skc.t; skc.key = null; if (skc.circ) { killMesh(skc.circ); skc.circ = null; }
+  if (!skc.key) return; const k = skc.key, pw = k === 'blackhole' ? 1 + Math.min(2, skc.t / 1.5) : 1 + Math.min(1, skc.t / 1.2), held2 = skc.t; skc.key = null;   /* 블랙홀은 3초까지 모을수록 최대 3배로 커져요 */ if (skc.circ) { killMesh(skc.circ); skc.circ = null; }
   document.querySelectorAll('#sk button').forEach((b) => b.classList.remove('red'));
   if (k === 'wind') { gravThrow(pw); cd.wind = SK.wind.cd; }   // 놓으면 모은 걸 조준점으로 던져요
   else if (k === 'cleave' && slashDraw.pts.length > 3) { cleaveDrawn(slashDraw.pts, pw); slashDraw.pts = []; slashDraw.id = null; cd.cleave = SK.cleave.cd; }
@@ -2235,7 +2236,7 @@ function skillChargeEnd() {
 function updateSkillCharge(raw) {
   if (!skc.key) return; skc.t += raw; castGlowT = .45; const k = Math.min(1, skc.t / 1.2), dir = aimDir(), hand = _t1.copy(P.pos).add(_v.set(0, 1.5, 0)).addScaledVector(dir, 1.8);
   if (!skc.circ && skc.t > .2) skc.circ = makeCircle(hand, dir, 1, SKC_COL[skc.key] || 0xffffff);
-  if (skc.circ) { skc.circ.position.copy(hand); skc.circ.lookAt(_v.copy(hand).add(dir)); skc.circ.rotateZ(skc.t * 5); skc.circ.scale.setScalar(1 + k * 3); skc.circ.material.opacity = .4 + .6 * k; }
+  if (skc.circ) { skc.circ.position.copy(hand); skc.circ.lookAt(_v.copy(hand).add(dir)); skc.circ.rotateZ(skc.t * 5); skc.circ.scale.setScalar(skc.key === 'blackhole' ? 1 + Math.min(1, skc.t / 3) * 6 : 1 + k * 3); skc.circ.material.opacity = .4 + .6 * k; }
   if (Math.random() < .6) { const a = rnd(0, 6.283); _t2.set(hand.x + Math.cos(a) * 4, hand.y + rnd(-2, 2), hand.z + Math.sin(a) * 4); spark(_t2, _v2.copy(hand).sub(_t2).multiplyScalar(2.5), SKC_COL[skc.key] || 0xffffff, .4, 0); }
   const btn = skc.key === curSkill ? $('skm') : document.querySelector(`#sk button[data-k="${skc.key}"]`); if (btn) btn.style.setProperty('--ch', k.toFixed(2));
   if (skc.key === 'fire' ? skc.t >= 2 && skc.ding < 2 : k >= 1 && !skc.ding) { skc.ding = 2; sfx.beam(); if (skc.key === 'fire') { say('🔴 태양 준비 — 손을 떼면 태양이 내려와요', '#ff8a6a'); if (btn) btn.classList.add('red'); } else say(`${SK[skc.key].em} 풀차지`, '#ffe9a8'); }   /* 불꽃은 2초를 넘겨야 빨개져요 */
@@ -2339,8 +2340,9 @@ $('hand').addEventListener('click', () => { sfx.init(); handCam.on ? handCamStop
 /* 📷 손 동작 모드 — 카메라로 손 모양을 읽어 마법을 써요 (MediaPipe 손 인식, Apache-2.0, 휴대폰 안에서만 처리하고 영상은 어디에도 보내지 않아요)
    ☝️ 검지 = 졸트라크 · ✌️ 브이 = 날기 · 🤟 손가락 셋 = 베기(검지 끝으로 허공에 그린 모양대로) · 🖐 손가락 넷 = 블랙홀
    ✋ 다섯 = 결계 · 🤙 새끼손가락 = 시선 이동 · ✊ 주먹 = 차징, 펴면 발동 */
-const handCam = { on: false, lm: null, video: null, cv: null, label: '', cand: '', candN: 0, stable: '', last: 0, pk: null, pts: null, sup: 0, busy: false };
-const GEST_KR = { fist: '✊ 차징', one: '☝️ 졸트라크', two: '✌️ 날기', three: '🤟 베기', four: '🖐 블랙홀', five: '✋ 결계', pinky: '🤙 시선', '': '' };
+const handCam = { sel: 'zolt', cut: null, sm: null, on: false, lm: null, video: null, cv: null, label: '', cand: '', candN: 0, stable: '', last: 0, pk: null, pts: null, sup: 0, busy: false };
+const GEST_KR = { fist: '✊ 차징', one: '☝️ 졸트라크 선택', two: '✌️ 날기', twodown: '🔻 내려가기', three: '🤟 베기', four: '🖐 블랙홀 선택', five: '✋ 손 폄', ily: '🤟 결계', pinky: '🤙 시선', pinch: '👌 긋기', '': '' };
+const SEL_KR = { zolt: '졸트라크', blackhole: '블랙홀' };
 async function handCamStart() {
   if (handCam.busy) return; handCam.busy = true; say('📷 손 인식을 준비하는 중…', '#dff4ff');
   try {
@@ -2352,7 +2354,7 @@ async function handCamStart() {
       try { handCam.lm = await mk(handCam.dlg); } catch (e) { handCam.dlg = 'CPU'; handCam.lm = await mk('CPU'); } }
     handCam.frames = 0; handCam.hits = 0; handCam.t0 = performance.now(); handCam.fps = 0; handCam.fc = 0; handCam.ft = performance.now();
     let v = $('hvid'); v.srcObject = stream; await v.play(); handCam.video = v; handCam.cv = $('hcv'); handCam.on = true; $('hcam').style.display = 'block'; $('hand').classList.add('on');
-    say('✋ 손 모드: ☝️졸트 ✌️날기 🤟베기 🖐블랙홀 ✋결계 🤙시선 ✊차징', '#bfffd8'); handNext();
+    say('✋ 손 모드: ☝️졸트·🖐블랙홀 고르고 ✊차징→손 펴서 발동 · 손가락 셋 베기 · 🤟결계 · ✌️날기 · 뒤집은✌️내려가기', '#bfffd8'); handNext();
   } catch (e) { say(e && (e.name === 'NotAllowedError' || e.message === 'nocam') ? '📷 카메라를 쓸 수 없어요 — 앱 v1.2 이상이나 웹 주소에서 카메라를 허용해 주세요' : '📷 손 인식을 불러오지 못했어요', '#ffb0a0'); handCamStop(); }
   handCam.busy = false;
 }
@@ -2368,7 +2370,8 @@ function classifyHand(L, W) {
   if (tr > 1.05 && tb < 60) fState[4] = true; else if (tr < .8 || tb > 90) fState[4] = false;
   const [I, M, R, K] = fing, T = fState[4];
   const c = '' + +I + +M + +R + +K;
-  return c === '0000' ? 'fist' : c === '1000' ? 'one' : c === '1100' ? 'two' : c === '1110' ? 'three' : c === '1111' ? (T ? 'five' : 'four') : c === '0001' ? 'pinky' : '';
+  if (c === '1100') return L[8].y > L[5].y && L[12].y > L[9].y ? 'twodown' : 'two';   /* 브이를 아래로 뒤집으면 내려가기 */
+  return c === '0000' ? 'fist' : c === '1000' ? 'one' : c === '1110' ? 'three' : c === '1111' ? (T ? 'five' : 'four') : c === '1001' ? (T ? 'ily' : '') : c === '0001' ? 'pinky' : '';
 }
 function handNext() { const v = handCam.video; if (!handCam.on) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => handLoop(performance.now())); else requestAnimationFrame(handLoop); }   /* 카메라에 새 장면이 들어올 때마다 바로 읽어요 */
 async function handSwapDelegate() {   // GPU로 손을 하나도 못 찾으면 CPU로 바꿔요 (일부 안드로이드는 GPU 인식이 비어서 나와요)
@@ -2384,31 +2387,39 @@ function handLoop(ts) {
   const g = L ? classifyHand(L, W) : '';
   if (g === handCam.cand) handCam.candN++; else { handCam.cand = g; handCam.candN = 1; }
   if (handCam.candN >= 2 && g !== handCam.stable) handGesture(g, L);   // 같은 모양이 2번 연속이면 바로 (빠르게, 그래도 한 번 튀는 건 걸러요)
-  else if (L) handHold(handCam.stable, L);
+  else if (L) handHold(handCam.stable, L, W);
   drawHand(L);
 }
 const tipScreen = (L, i) => ({ x: (1 - L[i].x) * innerWidth, y: L[i].y * innerHeight });   // 거울처럼 좌우를 뒤집어요
+const smoothPt = (key, p, k = .45) => { const o = handCam[key]; if (!o) { handCam[key] = { x: p.x, y: p.y }; return handCam[key]; } o.x += (p.x - o.x) * k; o.y += (p.y - o.y) * k; return o; };   /* 손떨림을 줄여요 */
 function handGesture(g, L) {
-  const prev = handCam.stable; handCam.stable = g; handCam.pk = null; const now = performance.now();
-  if (prev === 'fist' && skc.key) { skillChargeEnd(); handCam.sup = now + 700; }   // 주먹을 펴면 모은 기술 발동
+  const prev = handCam.stable; handCam.stable = g; handCam.pk = null; handCam.sm = null; const now = performance.now();
+  if (handCam.cut) return;   // 베기 긋는 중에는 다른 동작으로 안 바뀌어요
+  if (prev === 'fist') { if (handCam.sel === 'zolt' && charge.on) chargeEnd(); else if (skc.key) skillChargeEnd(); }   // ✊ 주먹을 펴야만 공격이 나가요
   if (prev === 'two') held.up = false;
-  if (prev === 'three' && slashDraw.id === 'hand') slashDraw.id = null;   // 손을 바꾸면 그린 모양대로 베요
+  if (prev === 'twodown') held.down = false;
   if (!g || !started || P.down > 0) return;
-  if (g === 'fist') { if (cd[curSkill] <= 0) skillChargeStart(curSkill); return; }
-  if (g === 'two') { held.up = true; return; }
-  if (g === 'pinky') return;
-  if (now < handCam.sup) return;
-  if (g === 'one') { chargeStart(); setTimeout(chargeEnd, 60); }
-  else if (g === 'three') { startSlashWindow(); if (slashWin) { slashDraw.id = 'hand'; slashWin.idle = 0; slashWin.cur = [tipScreen(L, 8)]; slashWin.strokes.push(slashWin.cur); } }
-  else if (g === 'four') cast('blackhole', 'hand');
-  else if (g === 'five') cast('barrier', 'hand');
+  if (g === 'one' || g === 'four') { const k = g === 'one' ? 'zolt' : 'blackhole'; if (handCam.sel !== k) { handCam.sel = k; say(`${g === 'one' ? '☝️' : '🖐'} ${SEL_KR[k]} 선택 — ✊ 주먹으로 모았다가 손을 펴면 발동`, '#dff4ff'); sfx.whoosh(); } return; }
+  if (g === 'fist') { if (handCam.sel === 'zolt') chargeStart(); else if (cd[handCam.sel] <= 0) skillChargeStart(handCam.sel); else say(`⏳ ${SEL_KR[handCam.sel]} 재사용 대기`, '#ccc'); return; }
+  if (g === 'two') { held.up = true; P.hover = true; return; }
+  if (g === 'twodown') { held.down = true; return; }
+  if (g === 'three') { startSlashWindow(); if (slashWin) { handCam.cut = { t0: now, ds: 0 }; say('🗡️ 엄지와 검지를 맞대고 1초 동안 그어요', '#dff4ff'); } return; }
+  if (g === 'ily') { if (now - (handCam.barT || 0) > 1200) { handCam.barT = now; cast('barrier', 'hand'); } return; }
 }
-function handHold(g, L) {
-  if (g === 'pinky') { const p = tipScreen(L, 20); if (handCam.pk) { P.yaw -= (p.x - handCam.pk.x) * .006 * CFG.sens; P.pitch = clamp(P.pitch - (p.y - handCam.pk.y) * .005 * CFG.sens, -1.3, 1.2); } handCam.pk = p; }   // 새끼손가락을 움직이는 쪽으로 시선이 따라가요
-  if (g === 'three' && slashWin && slashDraw.id === 'hand') { const p = tipScreen(L, 8), c = slashWin.cur, q = c[c.length - 1]; if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 6) c.push(p); slashWin.idle = 0; }
+function handCut(L, W) {   // 🗡️ 손가락 셋으로 연 베기: 엄지·검지를 맞댄 채 움직인 선 모양대로 (최대 1초)
+  const C = handCam.cut, now = performance.now(); if (!slashWin) { handCam.cut = null; if (slashDraw.id === 'hand') slashDraw.id = null; return; }
+  const P3 = W || L, palm = Math.hypot(P3[5].x - P3[17].x, P3[5].y - P3[17].y, P3[5].z - P3[17].z), pin = Math.hypot(P3[4].x - P3[8].x, P3[4].y - P3[8].y, P3[4].z - P3[8].z) / palm;
+  const pt = smoothPt('sm', { x: (1 - (L[4].x + L[8].x) / 2) * innerWidth, y: (L[4].y + L[8].y) / 2 * innerHeight }, .55);
+  if (!C.ds) { slashWin.idle = 0; if (pin < .38) { C.ds = now; slashDraw.id = 'hand'; slashWin.cur = [{ x: pt.x, y: pt.y }]; slashWin.strokes.push(slashWin.cur); } return; }
+  const c = slashWin.cur, q = c[c.length - 1]; if (Math.hypot(pt.x - q.x, pt.y - q.y) > 5) c.push({ x: pt.x, y: pt.y }); slashWin.idle = 0;
+  if (pin > .55 || now - C.ds > 1000) { slashDraw.id = null; handCam.cut = null; }   // 손가락을 떼거나 1초가 지나면 그 모양대로 베요
+}
+function handHold(g, L, W) {
+  if (handCam.cut) { handCut(L, W); return; }
+  if (g === 'pinky') { const p = smoothPt('sm', tipScreen(L, 20)); if (handCam.pk) { P.yaw -= (p.x - handCam.pk.x) * .006 * CFG.sens; P.pitch = clamp(P.pitch - (p.y - handCam.pk.y) * .005 * CFG.sens, -1.3, 1.2); } handCam.pk = { x: p.x, y: p.y }; }   // 새끼손가락을 움직이는 쪽으로 시선이 따라가요
 }
 function drawHand(L) {
-  const cv = handCam.cv, g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = (GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요')) + ` · ${handCam.fps}fps ${handCam.dlg || ''}`;
+  const cv = handCam.cv, g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = (handCam.cut ? '🗡️ 긋기' : GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요')) + ` · ${SEL_KR[handCam.sel]} · ${handCam.fps}fps`;
   if (!L) return; g.fillStyle = '#7dffb0'; g.strokeStyle = '#7dffb0'; g.lineWidth = 2;
   L.forEach((q, k) => { g.fillStyle = [4, 8, 12, 16, 20].includes(k) ? (fState[[4, 8, 12, 16, 20].indexOf(k) === 0 ? 4 : [4, 8, 12, 16, 20].indexOf(k) - 1] ? '#ffe066' : '#ff6a6a') : '#7dffb0'; g.beginPath(); g.arc((1 - q.x) * cv.width, q.y * cv.height, k % 4 === 0 ? 3 : 2, 0, 7); g.fill(); });   /* 손끝: 노랑 = 펴짐, 빨강 = 굽힘 */
   for (const ch of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20], [5, 9, 13, 17]]) { g.beginPath(); ch.forEach((k, j) => { const x = (1 - L[k].x) * cv.width, y = L[k].y * cv.height; j ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
@@ -2482,9 +2493,9 @@ const toon = new ShaderPass({ uniforms: { tDiffuse: { value: null }, dom: { valu
       vec3 o=mix(c.rgb, ink, dom);
       if(imp>.5){ float b=smoothstep(.45,.55,l); o = imp>1.5 ? vec3(1.-b) : vec3(b); o=mix(o,vec3(1.,.1,.05),red); }
       gl_FragColor=vec4(o,c.a); }` });
-composer.addPass(toon); composer.addPass(new OutputPass());
+composer.addPass(toon); composer.addPass(new OutputPass()); const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa);   /* 계단 현상(깨진 테두리)을 부드럽게 */
 const fx = $('fx'), fg = fx.getContext('2d');
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.width = w; fx.height = h; }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.width = w; fx.height = h; }
 addEventListener('resize', resize); resize(); makeCity(); plantTrees(); spawnRivals(5);
 
 function drawOverlay(dt, speedK) {
@@ -2530,8 +2541,8 @@ function tick() {
   const raw = Math.min(clock.getDelta(), .05); let dt = raw;
   // 품질 자동 조절: 2초 평균이 40fps 아래면 해상도를 낮춰요
   fpsAcc += raw; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-    if (CFG.q !== 'auto') {} else if (fps < 40 && pr > .7) { pr = Math.max(.7, pr - .2); renderer.setPixelRatio(pr); resize(); if (pr <= .9) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
-    else if (fps > 57 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); } }
+    if (CFG.q !== 'auto') {} else if (fps < 40 && pr > .85) { pr = Math.max(.85, pr - .15); renderer.setPixelRatio(pr); resize(); if (pr <= .9) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
+    else if (fps > 55 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); if (pr > .95 && !bloom.enabled) { bloom.enabled = true; renderer.shadowMap.enabled = true; } } }   /* 다시 빨라지면 빛번짐·그림자도 돌려놔요 */
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }
   if (hitstop > 0) { hitstop -= raw; dt *= .02; }
   time += dt; for (const k in cd) cd[k] = Math.max(0, cd[k] - raw);
@@ -2557,7 +2568,9 @@ function tick() {
     P.grounded = alt < .35;
     if (up && P.grounded && !P.jumpLock && P.down <= 0) { P.vel.y = 24; P.jumpLock = true; sfx.whoosh(); }   /* 땅에서 위 = 점프 (꾹 누르면 계속 날아올라요) */
     if (!up) P.jumpLock = false;
-    if (!up && P.knock <= 0 && P.down <= 0) { if (alt < 2.4 && P.vel.y < 6) { P.pos.y += (sup - P.pos.y) * Math.min(1, dt * 16); if (P.vel.y < 0) P.vel.y = 0; } else P.vel.y = Math.max(P.vel.y - 34 * dt, -48); } }   /* 위를 놓으면 항상 떨어져 땅에 착지 */
+    if (P.hover && alt < .35 && !up && P.vel.y <= 0) P.hover = false;
+    if (!up && P.knock <= 0 && P.down <= 0 && P.hover && handCam.on && !held.down && alt >= 2.4) { P.vel.y *= 1 - Math.min(1, dt * 6); }   /* 손 모드로 날아오르면 손이 사라져도 그 높이에 떠 있어요 */
+    else if (!up && P.knock <= 0 && P.down <= 0) { if (alt < 2.4 && P.vel.y < 6) { P.pos.y += (sup - P.pos.y) * Math.min(1, dt * 16); if (P.vel.y < 0) P.vel.y = 0; } else P.vel.y = Math.max(P.vel.y - 34 * dt, -48); } }   /* 위를 놓으면 항상 떨어져 땅에 착지 */
   P.pos.x = clamp(P.pos.x, -205, 205); P.pos.z = clamp(P.pos.z, -205, 205);   // 맵 밖 들판까지 날아가 마왕 뒤로 돌 수 있어요
   collideBuildings();
   hero.position.copy(P.pos); updateAcro(dt);
@@ -2606,4 +2619,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

@@ -2345,29 +2345,45 @@ async function handCamStart() {
   if (handCam.busy) return; handCam.busy = true; say('📷 손 인식을 준비하는 중…', '#dff4ff');
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
     if (!handCam.lm) { const base = new URL('lib/mediapipe/', location.href).href, V = await import(base + 'vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks(base + 'wasm');
-      const mk = (d) => V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: base + 'hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .6, minTrackingConfidence: .5 });
-      try { handCam.lm = await mk('GPU'); } catch (e) { handCam.lm = await mk('CPU'); } }
+      const mk = (d) => V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: base + 'hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .45, minHandPresenceConfidence: .45, minTrackingConfidence: .4 });
+      handCam.mk = mk; handCam.dlg = LS.get('potmul_hdlg') || 'GPU';
+      try { handCam.lm = await mk(handCam.dlg); } catch (e) { handCam.dlg = 'CPU'; handCam.lm = await mk('CPU'); } }
+    handCam.frames = 0; handCam.hits = 0; handCam.t0 = performance.now(); handCam.fps = 0; handCam.fc = 0; handCam.ft = performance.now();
     let v = $('hvid'); v.srcObject = stream; await v.play(); handCam.video = v; handCam.cv = $('hcv'); handCam.on = true; $('hcam').style.display = 'block'; $('hand').classList.add('on');
-    say('✋ 손 모드: ☝️졸트 ✌️날기 🤟베기 🖐블랙홀 ✋결계 🤙시선 ✊차징', '#bfffd8'); requestAnimationFrame(handLoop);
+    say('✋ 손 모드: ☝️졸트 ✌️날기 🤟베기 🖐블랙홀 ✋결계 🤙시선 ✊차징', '#bfffd8'); handNext();
   } catch (e) { say(e && (e.name === 'NotAllowedError' || e.message === 'nocam') ? '📷 카메라를 쓸 수 없어요 — 앱 v1.2 이상이나 웹 주소에서 카메라를 허용해 주세요' : '📷 손 인식을 불러오지 못했어요', '#ffb0a0'); handCamStop(); }
   handCam.busy = false;
 }
 function handCamStop() { handCam.on = false; const v = $('hvid'); if (v && v.srcObject) { v.srcObject.getTracks().forEach((t) => t.stop()); v.srcObject = null; } $('hcam').style.display = 'none'; $('hand').classList.remove('on'); handGesture('', null); held.up = false; }
-function classifyHand(L) {
-  const d = (a, b) => Math.hypot(L[a].x - L[b].x, L[a].y - L[b].y, (L[a].z - L[b].z) * .5), ext = (tip, pip) => d(tip, 0) > d(pip, 0) * 1.12;
-  const I = ext(8, 6), M = ext(12, 10), R = ext(16, 14), K = ext(20, 18), T = d(4, 9) > d(5, 17) * .95 && d(4, 0) > d(3, 0);   /* 엄지 끝이 가운뎃손가락 뿌리에서 손바닥 폭만큼 떨어져 있어야 편 것 */
+const fState = [false, false, false, false, false];
+function classifyHand(L, W) {
+  const P3 = W || L, d = (a, b) => Math.hypot(P3[a].x - P3[b].x, P3[a].y - P3[b].y, P3[a].z - P3[b].z);
+  const ang = (a, b, c) => { const ux = P3[b].x - P3[a].x, uy = P3[b].y - P3[a].y, uz = P3[b].z - P3[a].z, vx = P3[c].x - P3[b].x, vy = P3[c].y - P3[b].y, vz = P3[c].z - P3[b].z;
+    return Math.acos(clamp((ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) + 1e-9), -1, 1)) * 57.3; };
+  const bend = (m) => ang(0, m, m + 1) * .3 + ang(m, m + 1, m + 2) + ang(m + 1, m + 2, m + 3);   /* 손가락 마디 셋이 얼마나 꺾였는지 (도) */
+  const fing = [5, 9, 13, 17].map((m, i) => { const b = bend(m); if (b < 70) fState[i] = true; else if (b > 105) fState[i] = false; return fState[i]; });   /* 확실히 펴짐/굽힘일 때만 바꾸고 애매하면 그대로 (떨림 방지) */
+  const palm = d(5, 17), tb = ang(1, 2, 3) + ang(2, 3, 4), tr = d(4, 9) / palm;
+  if (tr > 1.05 && tb < 60) fState[4] = true; else if (tr < .8 || tb > 90) fState[4] = false;
+  const [I, M, R, K] = fing, T = fState[4];
   const c = '' + +I + +M + +R + +K;
   return c === '0000' ? 'fist' : c === '1000' ? 'one' : c === '1100' ? 'two' : c === '1110' ? 'three' : c === '1111' ? (T ? 'five' : 'four') : c === '0001' ? 'pinky' : '';
 }
+function handNext() { const v = handCam.video; if (!handCam.on) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => handLoop(performance.now())); else requestAnimationFrame(handLoop); }   /* 카메라에 새 장면이 들어올 때마다 바로 읽어요 */
+async function handSwapDelegate() {   // GPU로 손을 하나도 못 찾으면 CPU로 바꿔요 (일부 안드로이드는 GPU 인식이 비어서 나와요)
+  if (handCam.swapping || handCam.dlg === 'CPU') return; handCam.swapping = true;
+  try { const n = await handCam.mk('CPU'); try { handCam.lm.close(); } catch (e) {} handCam.lm = n; handCam.dlg = 'CPU'; LS.set('potmul_hdlg', 'CPU'); handCam.t0 = performance.now(); handCam.frames = handCam.hits = 0; say('📷 손 인식을 CPU 방식으로 바꿨어요', '#bfe'); } catch (e) {}
+  handCam.swapping = false; }
 function handLoop(ts) {
-  if (!handCam.on) return; requestAnimationFrame(handLoop);
-  if (ts - handCam.last < 45 || handCam.video.readyState < 2) return; handCam.last = ts;   // 초당 20번 정도만 읽어서 게임이 느려지지 않게
-  let L = null; try { const r = handCam.lm.detectForVideo(handCam.video, ts); L = r.landmarks && r.landmarks[0]; } catch (e) { return; }
-  const g = L ? classifyHand(L) : '';
+  if (!handCam.on) return; handNext();
+  if (handCam.video.readyState < 2 || handCam.swapping || ts <= handCam.last) return; handCam.last = ts;
+  let L = null, W = null; try { const r = handCam.lm.detectForVideo(handCam.video, ts); L = r.landmarks && r.landmarks[0]; W = r.worldLandmarks && r.worldLandmarks[0]; } catch (e) { return; }
+  handCam.frames++; if (L) handCam.hits++; handCam.fc++; if (ts - handCam.ft > 1000) { handCam.fps = handCam.fc; handCam.fc = 0; handCam.ft = ts; }
+  if (handCam.dlg === 'GPU' && !handCam.hits && handCam.frames > 60 && ts - handCam.t0 > 4000) handSwapDelegate();
+  const g = L ? classifyHand(L, W) : '';
   if (g === handCam.cand) handCam.candN++; else { handCam.cand = g; handCam.candN = 1; }
-  if (handCam.candN >= 3 && g !== handCam.stable) handGesture(g, L);   // 같은 모양이 3번 연속일 때만 (잘못 읽는 걸 줄여요)
+  if (handCam.candN >= 2 && g !== handCam.stable) handGesture(g, L);   // 같은 모양이 2번 연속이면 바로 (빠르게, 그래도 한 번 튀는 건 걸러요)
   else if (L) handHold(handCam.stable, L);
   drawHand(L);
 }
@@ -2392,8 +2408,9 @@ function handHold(g, L) {
   if (g === 'three' && slashWin && slashDraw.id === 'hand') { const p = tipScreen(L, 8), c = slashWin.cur, q = c[c.length - 1]; if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 6) c.push(p); slashWin.idle = 0; }
 }
 function drawHand(L) {
-  const cv = handCam.cv, g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요');
-  if (!L) return; g.fillStyle = '#7dffb0'; g.strokeStyle = '#7dffb0'; g.lineWidth = 1.5;
+  const cv = handCam.cv, g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = (GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요')) + ` · ${handCam.fps}fps ${handCam.dlg || ''}`;
+  if (!L) return; g.fillStyle = '#7dffb0'; g.strokeStyle = '#7dffb0'; g.lineWidth = 2;
+  L.forEach((q, k) => { g.fillStyle = [4, 8, 12, 16, 20].includes(k) ? (fState[[4, 8, 12, 16, 20].indexOf(k) === 0 ? 4 : [4, 8, 12, 16, 20].indexOf(k) - 1] ? '#ffe066' : '#ff6a6a') : '#7dffb0'; g.beginPath(); g.arc((1 - q.x) * cv.width, q.y * cv.height, k % 4 === 0 ? 3 : 2, 0, 7); g.fill(); });   /* 손끝: 노랑 = 펴짐, 빨강 = 굽힘 */
   for (const ch of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20], [5, 9, 13, 17]]) { g.beginPath(); ch.forEach((k, j) => { const x = (1 - L[k].x) * cv.width, y = L[k].y * cv.height; j ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
 }
 function recognize(pts, two, dur) {

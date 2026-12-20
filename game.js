@@ -2251,8 +2251,8 @@ setSkill(curSkill);
     its.forEach((it, i) => { const ring = i < n1 ? 0 : 1, idx = ring ? i - n1 : i, cnt = ring ? its.length - n1 : n1, R = ring ? 182 : 116, a = Math.PI * (.5 + .5 * (cnt > 1 ? idx / (cnt - 1) : .5));   /* 버튼 위·왼쪽으로 부채꼴 두 줄 */
       it.style.left = (cx + Math.cos(a) * R - 23) + 'px'; it.style.top = (cy - Math.sin(a) * R - 23) + 'px'; it.classList.toggle('cur', it.dataset.k === curSkill); }); };
   const openWheel = () => { if (wheelOn || !down) return; wheelOn = true; layout(); W.classList.add('on'); try { navigator.vibrate && CFG.vib && navigator.vibrate(12); } catch (e) {} };
-  const closeWheel = () => { wheelOn = false; W.classList.remove('on'); [...W.children].forEach((c) => c.classList.remove('hov')); };
-  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; down = true; over = null; lx = sx0 = e.clientX; ly = sy0 = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
+  let keepT = 0; const closeWheel = () => { clearTimeout(keepT); wheelOn = false; W.classList.remove('on'); [...W.children].forEach((c) => c.classList.remove('hov')); };
+  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; if (W.classList.contains('keep')) closeWheel(); W.classList.remove('keep'); down = true; over = null; lx = sx0 = e.clientX; ly = sy0 = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
     startK = curSkill; if (SK[startK] && startK !== 'domain' && cd[startK] <= 0) skillChargeStart(startK);   /* 베기도 누르는 순간 그리기 창이 열리고, 누른 채 밀면 방향을 돌려요 */
     clearTimeout(wt); wt = setTimeout(openWheel, 380); });
   m.addEventListener('pointermove', (e) => { if (!down) return;
@@ -2261,11 +2261,13 @@ setSkill(curSkill);
     const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= (e.clientX - lx) * .007 * sn; P.pitch = clamp(P.pitch - (e.clientY - ly) * .007 * sn, -1.3, 1.2); lx = e.clientX; ly = e.clientY; });   // 누른 채 밀어서 조준
   const up = (e) => { if (!down) return; e.preventDefault(); down = false; clearTimeout(wt);
     if (wheelOn && over && over !== curSkill) { closeWheel(); skillChargeCancel(); setSkill(over); say(`${SK[over].em} ${SK[over].kr} 선택`, '#dff4ff'); return; }   // 다른 스킬로 바꾸기 (시전 안 함)
-    closeWheel(); if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역전개도)
+    if (wheelOn) { wheelOn = false; clearTimeout(keepT); W.classList.add('keep'); keepT = setTimeout(() => { W.classList.remove('on', 'keep'); [...W.children].forEach((c) => c.classList.remove('hov')); }, 2000); }   /* 손을 떼도 2초 동안 휠이 떠 있어서 탭으로 고를 수 있어요 */
+    else closeWheel();
+    if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역전개도)
   m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); addEventListener('resize', () => wheelOn && layout());
 }
 document.querySelectorAll('#wheel button').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (!k || k === curSkill) return;
-  skillChargeCancel(); setSkill(k); say(`${SK[k].em} ${SK[k].kr} 선택`, '#dff4ff'); $('wheel').classList.remove('on'); }));   /* 스킬 버튼을 누른 채 다른 손가락으로 골라도 돼요 */
+  skillChargeCancel(); setSkill(k); say(`${SK[k].em} ${SK[k].kr} 선택`, '#dff4ff'); $('wheel').classList.remove('on', 'keep'); }));   /* 스킬 버튼을 누른 채 다른 손가락으로 골라도 돼요 */
 function skillChargeCancel() { if (!skc.key) return; if (skc.key === 'wind' && gravHold) gravThrow(1); skc.key = null; if (skc.circ) { killMesh(skc.circ); skc.circ = null; } m_resetCharge(); }
 function m_resetCharge() { document.querySelectorAll('#sk button, #wheel button').forEach((b) => { b.classList.remove('red'); b.style.removeProperty('--ch'); }); }
 { /* ⬆⬇ 위/아래 버튼 하나: 위쪽을 누르면 올라가고 아래쪽을 누르면 내려가요 (누른 채 위아래로 밀어도 돼요) */

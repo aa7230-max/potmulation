@@ -643,7 +643,7 @@ function knockPlayer(v, pw) { P.vel.copy(v).setY(0).normalize().multiplyScalar(3
 
 /* ---------- 체력 · 🛡️ 결계 (육각형 결계 마법진: 받는 피해 80% 감소, 넉백 없음, 적 마법탄 튕겨냄) ---------- */
 P.hp = 100; P.down = 0;
-let barrier = 0, barrierHit = 0, barrierRing = null;
+let barrier = 0, barrierHit = 0, barrierRing = null, hpRegT = 0;
 const hexRep = hexTex.clone(); hexRep.wrapS = hexRep.wrapT = THREE.RepeatWrapping; hexRep.repeat.set(6, 3); hexRep.needsUpdate = true;
 const barrierMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 24, 16), new THREE.MeshBasicMaterial({ map: hexRep, color: 0x9fe8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 barrierMesh.visible = false; scene.add(barrierMesh);
@@ -702,7 +702,8 @@ function updateBarrier(raw) {
   if (P.down > 0) { P.down -= raw; if (P.down <= 0) { P.hp = 100; hudHp(); P.vel.set(0, 0, 0); P.pos.y += 3; say('✨ 다시 일어났어요', '#bff4ff'); } }
   barrierHit = Math.max(0, barrierHit - raw);
   if (barrier <= 0) { if (barrierMesh.visible) { barrierMesh.visible = false; if (barrierRing) { killMesh(barrierRing); barrierRing = null; } } return; }
-  barrier -= raw; barrierMesh.visible = true; barrierMesh.position.copy(P.pos).add(_v.set(0, 1.4, 0)); barrierMesh.rotation.y += raw * .8;
+  barrier -= raw; barrierMesh.visible = true;
+  if (P.hp < 100 && P.down <= 0) { P.hp = Math.min(100, P.hp + raw * 5); hpRegT += raw; if (hpRegT > .2) { hpRegT = 0; hudHp(); spark(_t1.copy(P.pos).add(_v.set(rnd(-1.2, 1.2), rnd(0, 2), rnd(-1.2, 1.2))), _v2.set(0, 4, 0), 0x7dffb0, .6, 0); } }   /* 결계 안에서는 체력이 차올라요 (초당 5) */ barrierMesh.position.copy(P.pos).add(_v.set(0, 1.4, 0)); barrierMesh.rotation.y += raw * .8;
   barrierMesh.material.opacity = (.35 + barrierHit * 1.8) * Math.min(1, barrier * 2); barrierMesh.scale.setScalar(1 + barrierHit * .25);
   if (barrierRing) { barrierRing.position.copy(P.pos).setY(heightAt(P.pos.x, P.pos.z) + .3); barrierRing.rotateZ(raw * 1.5); barrierRing.material.opacity = Math.min(1, barrier * 2); }
   for (let i = bolts.length - 1; i >= 0; i--) if (bolts[i].m.position.distanceTo(barrierMesh.position) < 3.8) { barrierHit = .35; killBolt(i, true); }   // 결계가 적 마법탄을 튕겨내요
@@ -2158,8 +2159,8 @@ function setupSettings() {
 }
 
 /* ---------- 스킬 버튼 (졸트라크 버튼은 누르고 있으면 기 모으기) ---------- */
-const SK_LIST = SKILLS.filter((s) => !s.hide); let curSkill = (() => { try { return localStorage.getItem('potmul_skill') || 'fire'; } catch (e) { return 'fire'; } })(); if (!SK[curSkill]) curSkill = 'fire';
-$('sk').innerHTML = '<button id="zolt" data-k="zolt">졸트<br>라크<small style="position:static;display:block;font-size:7.5px">길게=폭발</small></button><button id="skm"><span id="skme"></span><small id="skmn"></small><i></i></button><button id="dashb" data-k="dash">💨<small>대시</small></button>';
+const SK_LIST = SKILLS.filter((s) => !s.hide && s.key !== 'barrier'); let curSkill = (() => { try { return localStorage.getItem('potmul_skill') || 'fire'; } catch (e) { return 'fire'; } })(); if (!SK[curSkill] || curSkill === 'barrier') curSkill = 'fire';
+$('sk').innerHTML = '<button id="barb" data-k="barrier">🛡️<small>결계</small><i></i></button><button id="zolt" data-k="zolt">졸트<br>라크<small style="position:static;display:block;font-size:7.5px">길게=폭발</small></button><button id="skm"><span id="skme"></span><small id="skmn"></small><i></i></button><button id="dashb" data-k="dash">💨<small>대시</small></button>';
 $('wheel').innerHTML = SK_LIST.map((s, i) => `<button data-k="${s.key}">${s.em}<small>${i + 1} ${s.kr}</small><i></i></button>`).join('');
 const held = {}, skc = { key: null, t: 0, circ: null, ding: 0 };
 const SKC_COL = { cleave: 0xdff4ff, sun: 0xffc040, thunder: 0xbfe4ff, wind: 0xe8fff4, earth: 0xd8c8a0, fire: 0xff7a2a, blackhole: 0xc9a8ff, kon: 0xff6a3a, aptdrop: 0xffe2a0, sinkhole: 0xb28cff, barrier: 0x9fe8ff };
@@ -2190,23 +2191,26 @@ function updateSkillCharge(raw) {
 function setSkill(k) { curSkill = k; $('skme').textContent = SK[k].em; $('skmn').textContent = SK[k].kr; try { localStorage.setItem('potmul_skill', k); } catch (e) {} }
 setSkill(curSkill);
 { /* 🎯 스킬 버튼 1칸: 탭 = 시전, 꾹 = 차징, 꾹 누르면 스킬 휠이 펼쳐져서 손가락을 옮겨 놓으면 스킬이 바뀌어요 */
-  const m = $('skm'), W = $('wheel'); let down = false, wheelOn = false, wt = 0, lx = 0, ly = 0, over = null, startK = null;
+  const m = $('skm'), W = $('wheel'); let down = false, wheelOn = false, wt = 0, lx = 0, ly = 0, over = null, startK = null, sx0 = 0, sy0 = 0;
   const layout = () => { const r = m.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, its = [...W.children], n1 = 5;
     its.forEach((it, i) => { const ring = i < n1 ? 0 : 1, idx = ring ? i - n1 : i, cnt = ring ? its.length - n1 : n1, R = ring ? 182 : 116, a = Math.PI * (.5 + .5 * (cnt > 1 ? idx / (cnt - 1) : .5));   /* 버튼 위·왼쪽으로 부채꼴 두 줄 */
       it.style.left = (cx + Math.cos(a) * R - 23) + 'px'; it.style.top = (cy - Math.sin(a) * R - 23) + 'px'; it.classList.toggle('cur', it.dataset.k === curSkill); }); };
   const openWheel = () => { if (wheelOn || !down) return; wheelOn = true; layout(); W.classList.add('on'); try { navigator.vibrate && CFG.vib && navigator.vibrate(12); } catch (e) {} };
   const closeWheel = () => { wheelOn = false; W.classList.remove('on'); [...W.children].forEach((c) => c.classList.remove('hov')); };
-  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; down = true; over = null; lx = e.clientX; ly = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
-    startK = curSkill; if (SK[startK] && startK !== 'cleave' && startK !== 'domain' && cd[startK] <= 0) skillChargeStart(startK);
+  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; down = true; over = null; lx = sx0 = e.clientX; ly = sy0 = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
+    startK = curSkill; if (SK[startK] && startK !== 'domain' && cd[startK] <= 0) skillChargeStart(startK);   /* 베기도 누르는 순간 그리기 창이 열리고, 누른 채 밀면 방향을 돌려요 */
     clearTimeout(wt); wt = setTimeout(openWheel, 380); });
   m.addEventListener('pointermove', (e) => { if (!down) return;
-    if (wheelOn) { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('#wheel button'); [...W.children].forEach((c) => c.classList.toggle('hov', c === b)); over = b ? b.dataset.k : null; return; }
+    if (wheelOn) { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('#wheel button'); [...W.children].forEach((c) => c.classList.toggle('hov', c === b)); over = b ? b.dataset.k : null; if (b) return; }   /* 휠 위가 아니면 계속 조준 */
+    if (Math.hypot(e.clientX - sx0, e.clientY - sy0) > 14) clearTimeout(wt);   /* 밀어서 조준하기 시작하면 휠은 안 열어요 */
     const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= (e.clientX - lx) * .007 * sn; P.pitch = clamp(P.pitch - (e.clientY - ly) * .007 * sn, -1.3, 1.2); lx = e.clientX; ly = e.clientY; });   // 누른 채 밀어서 조준
   const up = (e) => { if (!down) return; e.preventDefault(); down = false; clearTimeout(wt);
     if (wheelOn && over && over !== curSkill) { closeWheel(); skillChargeCancel(); setSkill(over); say(`${SK[over].em} ${SK[over].kr} 선택`, '#dff4ff'); return; }   // 다른 스킬로 바꾸기 (시전 안 함)
-    closeWheel(); if (skc.key) skillChargeEnd(); else skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역전개도)
+    closeWheel(); if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역전개도)
   m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); addEventListener('resize', () => wheelOn && layout());
 }
+document.querySelectorAll('#wheel button').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (!k || k === curSkill) return;
+  skillChargeCancel(); setSkill(k); say(`${SK[k].em} ${SK[k].kr} 선택`, '#dff4ff'); $('wheel').classList.remove('on'); }));   /* 스킬 버튼을 누른 채 다른 손가락으로 골라도 돼요 */
 function skillChargeCancel() { if (!skc.key) return; if (skc.key === 'wind' && gravHold) gravThrow(1); skc.key = null; if (skc.circ) { killMesh(skc.circ); skc.circ = null; } m_resetCharge(); }
 function m_resetCharge() { document.querySelectorAll('#sk button, #wheel button').forEach((b) => { b.classList.remove('red'); b.style.removeProperty('--ch'); }); }
 { /* ⬆⬇ 위/아래 버튼 하나: 위쪽을 누르면 올라가고 아래쪽을 누르면 내려가요 (누른 채 위아래로 밀어도 돼요) */
@@ -2398,6 +2402,7 @@ function tick() {
   if (hitstop > 0) { hitstop -= raw; dt *= .02; }
   time += dt; for (const k in cd) cd[k] = Math.max(0, cd[k] - raw);
   for (const s of SKILLS) btnEls[s.key] && btnEls[s.key].style.setProperty('--cd', (cd[s.key] / (domainOn ? s.cd * .3 : s.cd)).toFixed(3));
+  { const bi = $('barb') && $('barb').querySelector('i'); if (bi) bi.style.setProperty('--cd', (cd.barrier / (domainOn ? SK.barrier.cd * .3 : SK.barrier.cd)).toFixed(3)); }
   { const s = SK[curSkill]; skmI.style.setProperty('--cd', (cd[curSkill] / (domainOn ? s.cd * .3 : s.cd)).toFixed(3)); }
 
   // 이동

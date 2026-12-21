@@ -588,7 +588,7 @@ function swarmInit() { if (SW.mesh) return; const g = new THREE.SphereGeometry(.
     const m = new THREE.Mesh(new THREE.CircleGeometry(3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softTex, color: 0xff6a6a, transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false }));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(.3, 3.4, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a7a, transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     scene.add(m, beam); SW.eyes.push({ c, m, beam, ph: rnd(0, 6), R: rnd(6, 14), sp: rnd(.25, .45) }); } }
-function swarmAlarm(from) { if (SW.on) return; SW.on = true; SW.t = 0; SW.n = SWN; impact(1); shake = .5; sfx.domain(); say('🚨 들켰다! 잉크 벌레 떼가 몰려온다 — 빛 문으로 달려!', '#ff9a9a');
+function swarmAlarm(from) { if (SW.on) return; SW.on = true; SW.t = 0; SW.n = SWN; impact(1); shake = .5; sfx.domain(); say('👁 빨간 감시등에 비쳤다! 잉크 벌레 떼가 몰려와 붙으면 느려져요 — 빛 문으로 달려!', '#ff9a9a');
   const away = _v.copy(P.pos).sub(from).setY(0).normalize();
   for (let i = 0; i < SWN; i++) { SW.alive[i] = true; SW.expo[i] = 0; SW.pos[i].copy(from).add(_v2.set(rnd(-6, 6), 0, rnd(-6, 6))).addScaledVector(away, -rnd(0, 8)); SW.pos[i].y = heightAt(SW.pos[i].x, SW.pos[i].z) + .2; SW.vel[i].set(0, 0, 0); }
   // 🚪 빛 문: 벌레 반대쪽 30m 앞, 건물 없는 곳
@@ -720,7 +720,7 @@ function caveNoise(r) { if (!CAVE.on) return; for (const a of CAVE.ants) if (a.h
 /* 🌍 스테이지 흐름: 보스전 → 동굴(편지 3장) → 마법문 → 다음 세계에 떨어짐 → 보스전 → 동굴 → 스테이지 클리어
    흡수 원리만: Dark Meadow(빛나는 길잡이 점·둘러보기·안내 목소리), Courier of the Dead(편지 단서·오래 있을수록 거칠어짐·피하기), Stray(드론 동료), voxelcraft MIT(빛 전파 느낌) */
 function stageBossDown() { if (CAVE.on) return; STAGE.on = true; STAGE.phase = 'toCave'; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
-  setTimeout(() => { if (STAGE.phase === 'toCave') say('🕳 보스가 쓰러진 자리에 동굴 입구가 열렸다 — 보랏빛 기둥을 찾아가라', '#cfb8ff'); }, 2600); }
+  setTimeout(() => { if (STAGE.phase === 'toCave') say('🕳 보스를 깨서 동굴 입구가 열렸다 — 보랏빛 기둥으로 들어가 편지 3장을 모아라', '#cfb8ff'); }, 2600); }
 function stageCaveClear() { STAGE.caves++;
   if (STAGE.caves >= 2) { STAGE.on = false; STAGE.caves = 0; STAGE.world = 1; STAGE.phase = 'clear'; impact(3); say('✨ 스테이지 클리어! 두 세계를 무사히 건넜다', '#ffe08a'); try { LS.set('pots_stage_clear', '1'); } catch (_) {} return; }
   STAGE.world++; STAGE.phase = 'fall'; P.pos.set(rnd(-30, 30), 90, rnd(-30, 30)); P.vel.set(0, -6, 0); P.hp = Math.min(100, P.hp + 40); hudHp();
@@ -748,7 +748,7 @@ function updateCave(dt) {
       if (!p) return; const hg = new THREE.Group(); const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000 })); hole.position.y = .07; hg.add(hole);
       const rim = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softTex, color: 0xb08aff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); rim.position.y = .08; hg.add(rim);
       const pil = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 40, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xb08aff, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); pil.position.y = 20; hg.add(pil);
-      hg.position.copy(p); scene.add(hg); CAVE.hole = { g: hg, p, rim }; say('🕳 보랏빛 기둥 아래에 지하로 가는 통로가 있다', '#cfb8ff'); }
+      hg.position.copy(p); scene.add(hg); CAVE.hole = { g: hg, p, rim }; say('🕳 보랏빛 기둥 아래 동굴 입구 — 마법사 5명과 상관없이 들어가요', '#cfb8ff'); }
     CAVE.hole.rim.material.opacity = .6 + Math.sin(time * 4) * .3;
     if (Math.hypot(P.pos.x - CAVE.hole.p.x, P.pos.z - CAVE.hole.p.z) < 1.4 && P.pos.y - CAVE.hole.p.y < 1.5 && !SW.on) caveEnter();
     return; }
@@ -760,7 +760,7 @@ function updateCave(dt) {
   // 둥지
   for (const n of CAVE.nests) if (!n.used && Math.hypot(P.pos.x - n.p.x, P.pos.z - n.p.z) < 1.6) { n.used = true; n.g.children.forEach((m) => m.scale.multiplyScalar(.4)); swarmAlarm(_t1.copy(n.p)); }
   // 마법문
-  { const G = CAVE.gate; G.sw.rotation.z += dt * 1.5; if (!CAVE.done && (!STAGE.on || STAGE.letters >= 3) && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
+  { const G = CAVE.gate; G.sw.rotation.z += dt * 1.5; if (STAGE.on && STAGE.letters < 3 && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8 && time - (CAVE.gateSaid || 0) > 4) { CAVE.gateSaid = time; say(`🌀 마법문은 편지 3장이 있어야 열려요 (${STAGE.letters}/3)`, '#cfb8ff'); } if (!CAVE.done && (!STAGE.on || STAGE.letters >= 3) && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
   // 개미
   const hid = caveHidden(), me = _t2.copy(P.pos).add(_v.set(0, .5, 0)); let nB = 0, nL = 0; const ea = CAVE.antE.geometry.attributes.position.array; let ne = 0;
   for (const a of CAVE.ants) { if (a.hp <= 0) continue; a.t += dt; a.scared = Math.max(0, a.scared - dt); a.bite -= dt;
@@ -785,7 +785,7 @@ function updateCave(dt) {
 /* ✨ 광속 상승·하강: 위/아래 버튼을 두 번 톡톡 → 마법진이 그려지고 빛의 속도로 솟구치거나 내리꽂혀요 */
 let warp = null, warpCd = 0;
 function castWarp(dir) {
-  if (warp || warpCd > 0 || P.down > 0 || !started) return; if (TINY.on) { say('🐾 작아진 동안은 광속 이동을 못 써요', '#bfe8ff'); return; }
+  if (warp || warpCd > 0 || P.down > 0 || !started) return; if (CAVE.on) { say('🕳 동굴 안에선 광속 이동 대신 점프만 돼요', '#bfe8ff'); return; }
   const a = P.pos.clone(), sup = supportH(P.pos.x, P.pos.z, P.pos.y), b = a.clone(); b.y = dir > 0 ? Math.min(270, Math.max(a.y + 90, sup + 90)) : sup;
   if (dir < 0 && a.y - sup < 4) { say('이미 땅이에요', '#dff4ff'); return; }
   const col = dir > 0 ? 0x9ff0ff : 0xffc070, c0 = makeCircle(_t1.copy(a).add(_v.set(0, .15, 0)), _v2.set(0, 1, 0), 3.2, col, 1), c1 = makeCircle(_t1.copy(b).add(_v.set(0, dir > 0 ? -1.2 : .15, 0)), _v2.set(0, 1, 0), 4.2, col, 1);
@@ -3258,7 +3258,7 @@ function tick() {
   F.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); Rt.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); MV.set(0, 0, 0);
   if (keys.KeyW) MV.add(F); if (keys.KeyS) MV.sub(F); if (keys.KeyD) MV.add(Rt); if (keys.KeyA) MV.sub(Rt);
   MV.addScaledVector(F, -stick.y).addScaledVector(Rt, stick.x);
-  if (keys.Space || held.up) MV.y += 1; if (keys.ControlLeft || keys.KeyC || held.down) MV.y -= 1; if (TINY.on || warp) MV.y = 0;
+  if (keys.Space || held.up) MV.y += 1; if (keys.ControlLeft || keys.KeyC || held.down) MV.y -= 1; if (CAVE.on || warp) MV.y = 0;   /* 동굴 안에서만 상승·하강이 점프로 바뀌고, 동굴 밖에서는 날아다녀요 */
   if (P.down > 0) MV.set(0, 0, 0);
   if (keys.ShiftLeft && MV.lengthSq() > 0 && P.dash <= 0) { P.dash = .35; sfx.whoosh(); acroOnDash(_t2.copy(MV).setY(0).normalize()); }
   let speed = (P.grounded ? 10.5 : 22) * (TINY.on ? .55 : 1); if (P.dash > 0) { P.dash -= dt; speed = TINY.on ? 10.5 : P.grounded ? 46 : 70; }   /* 🐾 작은 몸의 대시는 달리기 정도 */   /* 땅: 팟게임 비율의 달리기 속도 */
@@ -3268,9 +3268,9 @@ function tick() {
   { const gh = heightAt(P.pos.x, P.pos.z);   // 맞고 날아가 땅에 처박히면 지형이 부서져요
     if (P.knock > 0 && P.pos.y <= gh + .05 && P.vel.length() > 14) { crater(_t1.set(P.pos.x, 0, P.pos.z), 4, 1.8); impact(1); shake = Math.max(shake, .9); sfx.boom(.7); P.vel.multiplyScalar(.25); P.knock = 0; }
     P.pos.y = clamp(P.pos.y, gh, 280);   /* 하늘 높이 제한 90 → 280 */
-    const upRaw = keys.Space || held.up, up = upRaw && !TINY.on, sup = supportH(P.pos.x, P.pos.z, P.pos.y), alt = P.pos.y - sup;   /* 땅(지붕)에 붙어서 걸어요: 위 버튼을 안 누르면 비탈을 따라 내려가고, 낮게 뜨면 내려앉아요 */
+    const upRaw = keys.Space || held.up, up = upRaw && !CAVE.on, sup = supportH(P.pos.x, P.pos.z, P.pos.y), alt = P.pos.y - sup;   /* 땅(지붕)에 붙어서 걸어요: 위 버튼을 안 누르면 비탈을 따라 내려가고, 낮게 뜨면 내려앉아요 */
     P.grounded = alt < .35;
-    if (upRaw && P.grounded && !P.jumpLock && P.down <= 0) { P.vel.y = TINY.on ? 11 : 24; P.jumpLock = true; sfx.whoosh(); }   /* 땅에서 위 = 점프 (꾹 누르면 계속 날아올라요) */
+    if (upRaw && P.grounded && !P.jumpLock && P.down <= 0) { P.vel.y = CAVE.on ? 11 : 24; P.jumpLock = true; sfx.whoosh(); }   /* 땅에서 위 = 점프 (꾹 누르면 계속 날아올라요) */
     if (!upRaw) P.jumpLock = false;
     if (P.hover && alt < .35 && !up && P.vel.y <= 0) P.hover = false;
     if (climb.cling || climb.hop || warp) { P.vel.y = 0; }

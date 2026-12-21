@@ -45,6 +45,8 @@ body.touch #ud{display:flex}
 #skp{right:74px;bottom:176px;width:48px;height:48px;font-size:18px} #skyh{left:52px;bottom:146px;width:46px;height:46px;font-size:17px} #skyh.on{background:#3a7ac0cc;border-color:#bfe8ff}
 body.touch #skp,body.touch #skyh{display:flex}
 #climb{position:fixed;right:206px;bottom:142px;width:64px;height:64px;border-radius:50%;border:2px solid #ffe08a;background:#1a2244cc;color:#ffe08a;font-size:26px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #climb small{font-size:10px;margin-top:2px}
+#minimap{position:fixed;left:10px;top:34px;width:112px;height:112px;border-radius:50%;display:none;pointer-events:none;z-index:5}
+#stealth{position:fixed;right:140px;bottom:212px;width:58px;height:58px;border-radius:50%;border:2px solid #9fe8ff;background:#10203acc;color:#fff;font-size:22px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #stealth small{font-size:9px;margin-top:2px}
 #lamp{position:fixed;right:140px;bottom:144px;width:58px;height:58px;border-radius:50%;border:2px solid #ffb070;background:#1a2244cc;color:#fff;font-size:22px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #lamp small{font-size:9px;margin-top:2px}
 #stick.on{opacity:1} #stick{transition:opacity .15s;opacity:.45}
 #sk button{width:44px;height:44px;font-size:17px;position:relative;overflow:hidden;padding:0}
@@ -72,8 +74,8 @@ body.touch #stick{display:block} body.touch #help{display:none}
 #setp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;gap:7px;width:min(330px,88vw);max-height:92vh;overflow-y:auto;padding:14px;border-radius:16px;background:#0b1622f5;border:1px solid #9ff0ff66;z-index:8;text-align:center;font-size:13px}
 #setp button{padding:9px;border-radius:10px;border:1px solid #9ff0ff55;background:#123040;color:#fff;font-size:14px;font-weight:700;flex:1} #setp button.on{background:#2a7a9a;border-color:#9ff0ff}
 #setp .row{display:flex;gap:6px} #updst{opacity:.85;font-size:12px} #setb.dot::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#ff3a3a} #setb{position:relative}
-#goal{position:fixed;top:56px;left:50%;transform:translateX(-50%);display:none;font-size:13px;padding:4px 10px;border-radius:10px;background:#0008;color:#ffe9a8;white-space:nowrap;pointer-events:none}
-body.fp #goal{top:56px}
+#goal{position:fixed;top:152px;left:10px;display:none;font-size:13px;padding:4px 10px;border-radius:10px;background:#0008;color:#ffe9a8;white-space:nowrap;pointer-events:none}
+body.fp #goal{top:152px}
 #seal{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);font-size:12px;color:#ffe9a8;display:none;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;line-height:1.5}
 body.hand #seal{display:block}
 #wheel.keep button{animation:wkeep 2s linear forwards}@keyframes wkeep{0%,70%{opacity:1}100%{opacity:.25}}
@@ -92,8 +94,8 @@ body.hand #seal{display:block}
 <div id="bossbar"><span id="bossname">👹 거인 마왕</span><div><i id="bossfill"></i></div></div>
 <div id="scope"></div>
 <div id="tools"><span id="net"></span><button id="setb" title="설정">⚙️</button><button id="inv" title="친구 초대">👥</button><button id="fpb" title="1인칭">👁</button><button id="scb" title="스코프(누르고 있기)">🔭</button><button id="bsb" title="마왕 소환">👹</button><button id="mic" title="음성 시전">🎙</button><button id="hand" title="손 모드">✋</button><button id="rst" title="리셋">↺</button></div>
-<div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 (두 번 = ✨광속) · H 하늘 고정 · (작아진 모드: V 오르기 · L 등불) · Shift 대시(모바일은 오른쪽 💨)<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
-<button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><div id="wheel"></div>
+<div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 (두 번 = ✨광속) · H 하늘 고정 · (작아진 모드: V 오르기 · L 등불) · Shift 대시(모바일은 오른쪽 💨) · Q 투명 은신<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
+<button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><button id="stealth">👻<small>은신</small></button><canvas id="minimap" width="112" height="112"></canvas><div id="wheel"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
 <div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>버튼 · 음성 · 손 그리기로 마법을 써요<br>졸트라크를 길게 누르면 대폭발 · 베기는 누르고 1초 안에 화면에 그어요</p>

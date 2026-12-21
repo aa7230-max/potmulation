@@ -41,6 +41,9 @@ body.scope #scope{display:block} body.fp #cross{top:50%} body.touch #top{display
 #wheel button i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#000a calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
 #ud{position:fixed;right:14px;bottom:100px;width:52px;height:96px;border-radius:26px;border:1px solid #fff5;background:#0007;color:#fff;display:none;flex-direction:column;justify-content:space-between;padding:10px 0;font-size:16px;backdrop-filter:blur(4px)} #ud.goup b:first-child,#ud.godn b:last-child{color:#9ff0ff;transform:scale(1.4)}
 body.touch #ud{display:flex}
+#skp,#skyh{position:fixed;display:none;border-radius:50%;border:1px solid #fff5;background:#0007;color:#fff;backdrop-filter:blur(4px);flex-direction:column;align-items:center;justify-content:center;line-height:1;padding:0} #skp small,#skyh small{font-size:9px;opacity:.85;margin-top:2px}
+#skp{right:74px;bottom:124px;width:48px;height:48px;font-size:18px} #skyh{left:52px;bottom:146px;width:46px;height:46px;font-size:17px} #skyh.on{background:#3a7ac0cc;border-color:#bfe8ff}
+body.touch #skp,body.touch #skyh{display:flex}
 #stick.on{opacity:1} #stick{transition:opacity .15s;opacity:.45}
 #sk button{width:44px;height:44px;font-size:17px;position:relative;overflow:hidden;padding:0}
 #sk button small{position:absolute;left:0;right:0;bottom:2px;font-size:8px;font-weight:600;opacity:.85}
@@ -87,8 +90,8 @@ body.hand #seal{display:block}
 <div id="bossbar"><span id="bossname">👹 거인 마왕</span><div><i id="bossfill"></i></div></div>
 <div id="scope"></div>
 <div id="tools"><span id="net"></span><button id="setb" title="설정">⚙️</button><button id="inv" title="친구 초대">👥</button><button id="fpb" title="1인칭">👁</button><button id="scb" title="스코프(누르고 있기)">🔭</button><button id="bsb" title="마왕 소환">👹</button><button id="mic" title="음성 시전">🎙</button><button id="hand" title="손 모드">✋</button><button id="rst" title="리셋">↺</button></div>
-<div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 · Shift 대시(모바일은 오른쪽 💨)<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
-<button id="ud"><b>▲</b><b>▼</b></button><div id="wheel"></div>
+<div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 · H 하늘 고정 · Shift 대시(모바일은 오른쪽 💨)<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
+<button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><div id="wheel"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
 <div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>버튼 · 음성 · 손 그리기로 마법을 써요<br>졸트라크를 길게 누르면 대폭발 · 베기는 누르고 1초 안에 화면에 그어요</p>

@@ -1,10 +1,18 @@
 {
- "v": "1797847720",
- "note": "v25: 작아진 마법사 — 감시등·잉크 벌레 떼 추격·빛 문 셔터·등불·약한 졸트라크",
+ "v": "1797848607",
+ "note": "v25.1: 오른쪽 버튼들을 위로 올려 누르기 편하게 + 팀 작업 규칙",
  "files": {
   ".nojekyll": {
    "bytes": 0,
    "sha256": "e3b0c44298fc1c14"
+  },
+  "CLAUDE.md": {
+   "bytes": 2406,
+   "sha256": "4f2867e1afd8b1f3"
+  },
+  "HANDOFF.md": {
+   "bytes": 699,
+   "sha256": "24d592c5acdaf313"
   },
   "README.md": {
    "bytes": 848,
@@ -19,8 +27,8 @@
    "sha256": "7b52bf8174b75637"
   },
   "index.html": {
-   "bytes": 16215,
-   "sha256": "60780d306adc1298"
+   "bytes": 16217,
+   "sha256": "90bd48e440aff94b"
   },
   "lib/mediapipe/LICENSE": {
    "bytes": 12331,
@@ -385,6 +393,14 @@
   "potmulation.apk": {
    "bytes": 13247401,
    "sha256": "f93ca86eae2c20af"
+  },
+  "tools/livecheck.sh": {
+   "bytes": 1188,
+   "sha256": "21efcd64091928f2"
+  },
+  "tools/release.sh": {
+   "bytes": 1856,
+   "sha256": "906c1677f27bdfcd"
   },
   "voice.js": {
    "bytes": 25541,

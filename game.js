@@ -572,6 +572,70 @@ function setNight() { if (TINY.night) return; const N = TINY.night = new THREE.G
   ground.material.color.setScalar(.42); if (window.__cloudMesh) window.__cloudMesh.material.color.multiplyScalar(.22);
   bloom.strength = .75; bloom.threshold = .55; }
 function setTiny(on) { if (TINY.on === on) return; TINY.on = on; hero.scale.multiplyScalar(on ? TINY.k : 1 / TINY.k); if (on) setNight(); }
+/* 🐛 3장 추격전: 감시등에 비치면 경보 → 잉크 벌레 떼가 쫓아와요. 빛 문을 지나면 셔터가 쾅 닫혀 따돌리고, 🏮 등불로 녹이고, 약한 졸트라크로 한 줄 지워요 */
+const SW = { on: false, n: 0, t: 0, pos: [], vel: [], alive: [], expo: [], mesh: null, door: null, lamp: { on: false, heat: 0, over: 0, cone: null }, eyes: [], alarm: 0, said: 0 };
+const SWN = 36;
+function swarmInit() { if (SW.mesh) return; const g = new THREE.SphereGeometry(.34, 7, 5); g.scale(1, .6, 1.3);
+  SW.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x140a1e }), SWN);
+  { const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SWN * 3), 3)); SW.eyesP = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xff3a4a, size: .55, map: softTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); SW.eyesP.frustumCulled = false; scene.add(SW.eyesP); }   // 👀 빨간 눈 SW.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); SW.mesh.frustumCulled = false; SW.mesh.count = 0; scene.add(SW.mesh);
+  for (let i = 0; i < SWN; i++) { SW.pos.push(new THREE.Vector3()); SW.vel.push(new THREE.Vector3()); SW.alive.push(false); SW.expo.push(0); }
+  for (let i = 0; i < 5; i++) {   // 👁 감시등: 바닥을 훑는 둥근 빛. 여기 비치면 경보
+    const a = rnd(0, 6.283), r = rnd(25, 70), c = new THREE.Vector3(P.pos.x + Math.cos(a) * r, 0, P.pos.z + Math.sin(a) * r);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softTex, color: 0xff6a6a, transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.3, 3.4, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a7a, transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    scene.add(m, beam); SW.eyes.push({ c, m, beam, ph: rnd(0, 6), R: rnd(6, 14), sp: rnd(.25, .45) }); } }
+function swarmAlarm(from) { if (SW.on) return; SW.on = true; SW.t = 0; SW.n = SWN; impact(1); shake = .5; sfx.domain(); say('🚨 들켰다! 잉크 벌레 떼가 몰려온다 — 빛 문으로 달려!', '#ff9a9a');
+  const away = _v.copy(P.pos).sub(from).setY(0).normalize();
+  for (let i = 0; i < SWN; i++) { SW.alive[i] = true; SW.expo[i] = 0; SW.pos[i].copy(from).add(_v2.set(rnd(-6, 6), 0, rnd(-6, 6))).addScaledVector(away, -rnd(0, 8)); SW.pos[i].y = heightAt(SW.pos[i].x, SW.pos[i].z) + .2; SW.vel[i].set(0, 0, 0); }
+  // 🚪 빛 문: 벌레 반대쪽 30m 앞, 건물 없는 곳
+  let dp = null; for (let k = 0; k < 24 && !dp; k++) { const a = Math.atan2(away.x, away.z) + rnd(-.9, .9), d = rnd(24, 34), x = clamp(P.pos.x + Math.sin(a) * d, -140, 140), z = clamp(P.pos.z + Math.cos(a) * d, -140, 140);
+    if (!buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 3 && Math.abs(b.position.z - z) < b.userData.d / 2 + 3) && heightAt(x, z) > WATER) dp = new THREE.Vector3(x, heightAt(x, z), z); }
+  if (!dp) dp = P.pos.clone().addScaledVector(away, 28); const yaw = Math.atan2(dp.x - P.pos.x, dp.z - P.pos.z);
+  const fr = new THREE.Group(), fm = new THREE.MeshStandardMaterial({ color: 0x3a3f4c, roughness: .5, metalness: .6 }), gm = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.35, 3.6, .35), fm); post.position.set(sx * 2.4, 1.8, 0); fr.add(post); }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.2, .4, .4), fm); lintel.position.y = 3.7; fr.add(lintel);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 3.4), gm); glow.position.y = 1.7; fr.add(glow);
+  const sh = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.5, .15), new THREE.MeshStandardMaterial({ color: 0x8a909c, roughness: .4, metalness: .8 })); sh.position.y = 5.5; sh.visible = false; fr.add(sh);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 60, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); pillar.position.y = 30; fr.add(pillar);
+  fr.position.copy(dp); fr.rotation.y = yaw; scene.add(fr); SW.door = { g: fr, sh, glow, pillar, pos: dp, yaw, shut: 0, crossed: false, side: Math.sign(_v.copy(P.pos).sub(dp).dot(_v2.set(Math.sin(yaw), 0, Math.cos(yaw)))) || -1 }; }
+function swarmKill(i, big) { if (!SW.alive[i]) return; SW.alive[i] = false; SW.n--; burst(SW.pos[i], big ? 10 : 6, 4, 0x2a2238, .5, 2); spark(SW.pos[i], _v2.set(0, 3, 0), 0xffe08a, .4, -1); }
+function swarmLine(o, d, len, w) { if (!SW.on) return; for (let i = 0; i < SWN; i++) { if (!SW.alive[i]) continue; const rel = _v.copy(SW.pos[i]).sub(o), al = rel.dot(d); if (al < 0 || al > len) continue; if (rel.addScaledVector(d, -al).length() < w) swarmKill(i, true); } if (SW.n <= 0) swarmEnd('🐛 떼를 전부 지웠다!'); }
+function swarmEnd(msg) { SW.on = false; for (let i = 0; i < SWN; i++) if (SW.alive[i]) { SW.alive[i] = false; burst(SW.pos[i], 4, 3, 0x2a2238, .4); } SW.n = 0; SW.mesh.count = 0; SW.eyesP.geometry.setDrawRange(0, 0); say(msg, '#ffe08a');
+  const D = SW.door; if (D) { SW.door = null; setTimeout(() => { scene.remove(D.g); D.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }, 4000); } }
+const _swM = new THREE.Matrix4(), _swQ = new THREE.Quaternion(), _swS = new THREE.Vector3(1, 1, 1), _swE = new THREE.Euler();
+function updateSwarm(dt) {
+  if (!TINY.on) return; swarmInit(); const t = time;
+  for (const E of SW.eyes) { const a = t * E.sp + E.ph, x = E.c.x + Math.cos(a) * E.R, z = E.c.z + Math.sin(a * 1.3) * E.R, y = heightAt(x, z);
+    E.m.position.set(x, y + .08, z); E.beam.position.set(x, y + 13, z); E.m.material.opacity = SW.on ? .2 : .45 + Math.sin(t * 6) * .08;
+    if (!SW.on && !climb.cling && Math.hypot(P.pos.x - x, P.pos.z - z) < 3.4 && P.pos.y - y < 4 && !underRubble(P.pos) && P.pos.y > WATER - 1.5) swarmAlarm(_t1.set(x, y, z)); }
+  if (!SW.on) { if ($('lamp').style.display !== 'flex') $('lamp').style.display = 'flex'; updateLamp(dt); return; }
+  SW.t += dt; const hide = underRubble(P.pos) || P.pos.y < WATER - 1.5 || (climb.cling && P.pos.y - heightAt(P.pos.x, P.pos.z) > 4.5), D = SW.door;
+  let near = 0, n = 0;
+  for (let i = 0; i < SWN; i++) { if (!SW.alive[i]) continue; const p = SW.pos[i], v = SW.vel[i];
+    const tg = hide ? _t1.copy(P.pos).add(_v.set(Math.cos(i * 2.4 + t) * 4, 0, Math.sin(i * 2.4 + t) * 4)) : P.pos;   // 숨으면 근처만 맴돌아요
+    const want = _t2.copy(tg).sub(p).setY(0); const dd = want.length(); want.normalize().multiplyScalar(6.3 + (i % 5) * .25);
+    want.x += Math.sin(t * 7 + i) * 1.6; want.z += Math.cos(t * 6 + i * 1.7) * 1.6; v.lerp(want, Math.min(1, dt * 3));
+    const nx = p.x + v.x * dt, nz = p.z + v.z * dt;
+    if (D && D.shut > .5) { const side = Math.sign(_v.set(nx - D.pos.x, 0, nz - D.pos.z).dot(_v2.set(Math.sin(D.yaw), 0, Math.cos(D.yaw)))), lat = Math.abs(_v.set(nx - D.pos.x, 0, nz - D.pos.z).dot(_v2.set(Math.cos(D.yaw), 0, -Math.sin(D.yaw)))); if (side !== D.side && lat < 2.6) { swarmKill(i); continue; } }
+    p.x = nx; p.z = nz; p.y = heightAt(p.x, p.z) + .2 + Math.abs(Math.sin(t * 14 + i)) * .12;
+    if (!hide && dd < .9 && P.pos.y - p.y < 1.5) near++;
+    _swE.set(0, Math.atan2(v.x, v.z), 0); _swQ.setFromEuler(_swE); _swM.compose(p, _swQ, _swS); SW.mesh.setMatrixAt(n++, _swM); }
+  SW.mesh.count = n; SW.mesh.instanceMatrix.needsUpdate = true;
+  { const ea = SW.eyesP.geometry.attributes.position.array; let k = 0; for (let i = 0; i < SWN; i++) if (SW.alive[i]) { const p = SW.pos[i]; ea[k++] = p.x; ea[k++] = p.y + .22; ea[k++] = p.z; } SW.eyesP.geometry.setDrawRange(0, k / 3); SW.eyesP.geometry.attributes.position.needsUpdate = true; }
+  if (near) { P.vel.multiplyScalar(1 - Math.min(.6, near * .08)); SW.bite = (SW.bite || 0) - dt; if (SW.bite < 0) { SW.bite = .45; hurtPlayer(Math.min(12, 2 + near), null, 0); } }
+  if (D) { D.glow.material.opacity = .4 + Math.sin(t * 8) * .15;
+    const side = Math.sign(_v.copy(P.pos).sub(D.pos).dot(_v2.set(Math.sin(D.yaw), 0, Math.cos(D.yaw)))), lat = Math.abs(_v.copy(P.pos).sub(D.pos).dot(_v2.set(Math.cos(D.yaw), 0, -Math.sin(D.yaw))));
+    if (!D.crossed && side !== D.side && lat < 2.4) { D.crossed = true; D.sh.visible = true; D.side = side; sfx.boom(.8); shake = .7; impact(1); say('🚪 쾅! 셔터를 내렸다', '#ffe08a'); }
+    if (D.crossed) { D.shut = Math.min(1, D.shut + dt * 4); D.sh.position.y = 5.5 - 3.75 * D.shut; D.glow.visible = D.shut < .9; D.pillar.material.opacity = .12 * (1 - D.shut); if (D.shut >= 1 && !D.done) { D.done = 1; setTimeout(() => SW.on && swarmEnd('🐾 따돌렸다! 다시 조용히 잠입'), 1200); } } }
+  if (SW.t > 30) swarmEnd('🐛 떼가 지쳐 흩어졌다');
+  updateLamp(dt); if (SW.on && SW.n <= 0) swarmEnd('🐛 떼를 전부 지웠다!'); }
+function updateLamp(dt) { const L = SW.lamp, el = $('lamp'); L.over = Math.max(0, L.over - dt);
+  const on = L.on && L.over <= 0; if (on) { L.heat += dt / 4; if (L.heat >= 1) { L.over = 3; L.heat = 1; say('🏮 등불 과열 — 잠깐 식혀요', '#ffb070'); } } else L.heat = Math.max(0, L.heat - dt / 3);
+  if (!L.cone) { L.cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 8, 20, 1, true).translate(0, -4, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); scene.add(L.cone); }
+  L.cone.visible = on; el.style.background = L.over > 0 ? '#4a1a1acc' : `linear-gradient(0deg,#ff9a3acc ${L.heat * 100}%,#1a2244cc ${L.heat * 100}%)`;
+  if (!on) return; const f = _t3.copy(aimDir()).setY(0).normalize(), o = _t2.copy(P.pos).add(_v.set(0, .5, 0)); L.cone.position.copy(o); L.cone.lookAt(_t1.copy(o).add(f));
+  if (!SW.on) return; for (let i = 0; i < SWN; i++) { if (!SW.alive[i]) continue; const rel = _v.copy(SW.pos[i]).sub(o).setY(0), d = rel.length(); if (d > 8 || rel.normalize().dot(f) < .8) { SW.expo[i] = Math.max(0, SW.expo[i] - dt); continue; }
+    SW.expo[i] += dt; if (Math.random() < .3) spark(SW.pos[i], _v2.set(0, 2, 0), 0xffe08a, .3, -1); if (SW.expo[i] > .4) swarmKill(i); } }
 /* ✨ 광속 상승·하강: 위/아래 버튼을 두 번 톡톡 → 마법진이 그려지고 빛의 속도로 솟구치거나 내리꽂혀요 */
 let warp = null, warpCd = 0;
 function castWarp(dir) {
@@ -1014,15 +1078,16 @@ function zoltraak() { fallBoost();
       let len = 220, pierced = 0;
       for (const h of hits) {
         if (h.object.userData.mult) { if (!pierced) { len = h.distance; bossHit(10 * h.object.userData.mult, h.point); } break; }
-        if (h.object === ground) { if (!pierced) { len = h.distance; crater(h.point, 3.5, 1.8); impact(1); shake = Math.max(shake, .35); } break; }
+        if (h.object === ground) { if (!pierced) { len = h.distance; crater(h.point, TINY.on ? 1.2 : 3.5, TINY.on ? .5 : 1.8); impact(1); shake = Math.max(shake, .35); } break; }
         const e = enemies.find((e) => e.s === h.object); if (e) { hitEnemy(e, false, origin); continue; }
+        if (TINY.on) { len = h.distance; burst(h.point, 16, 6, 0x8fe6ff, .4); break; }   // 🐾 작은 몸의 졸트라크는 약해서 건물을 못 뚫어요
         if (pierced < 2) { shatter(h.object, h.point.clone().addScaledVector(dir, -2), 22); pierced++; len = h.distance + 30; }
       }
       clashBoltsLine(origin, dir, len, 2.5); fuseHoles(origin, dir, len, 1); orbLine(origin, dir, len);
       if (pierced) { impact(2); shake = Math.max(shake, .5); }
       for (const c of chunks) { const rel = _v.copy(c.p).sub(origin), al = rel.dot(dir); if (al < 0 || al > len) continue; const pp = rel.addScaledVector(dir, -al); if (pp.length() < 3) { c.rest = 0; c.held = 0; c.v.addScaledVector(dir, 25).add(pp.normalize().multiplyScalar(6)); } }
-      const end = origin.clone().addScaledVector(dir, len);
-      beam = beamMesh(origin, end, .55, 0x3fc8ff, .55); core = beamMesh(origin, end, .2, 0xffffff, 1);
+      const end = origin.clone().addScaledVector(dir, len); if (TINY.on) swarmLine(origin, dir, len, 1.4);
+      beam = beamMesh(origin, end, TINY.on ? .25 : .55, 0x3fc8ff, .55); core = beamMesh(origin, end, .2, 0xffffff, 1);
       burst(end, 40, 14, 0x8fe6ff); P.vel.addScaledVector(dir, -4);
     }
     if (beam) { const k = Math.max(0, 1 - (t - .12) / .45); beam.material.opacity = .55 * k; core.material.opacity = k; beam.scale.set(k * 1.5 + .2, k * 1.5 + .2, 1); core.scale.set(k + .2, k + .2, 1); }
@@ -2210,8 +2275,8 @@ const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'ap
 let kdT = 0, kdC = '';
 addEventListener('keydown', (e) => { keys[e.code] = true; if (!started || e.repeat) return;
   if (e.code === 'Space' || e.code === 'ControlLeft') { const now = performance.now(); if (kdC === e.code && now - kdT < 320) { castWarp(e.code === 'Space' ? 1 : -1); kdT = 0; } else { kdT = now; kdC = e.code; } }
-  if (e.code === 'KeyV' && TINY.on) climbGo(); if (e.code === 'KeyR') reset(); if (e.code === 'KeyV') toggleFP(); if (e.code === 'KeyB') summonBoss(); if (e.code === 'KeyF') chargeStart(); if (KEYMAP[e.code]) skillChargeStart(KEYMAP[e.code]); });
-addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyF') chargeEnd(); if (KEYMAP[e.code] && skc.key === KEYMAP[e.code]) skillChargeEnd(); });
+  if (e.code === 'KeyV' && TINY.on) climbGo(); if (e.code === 'KeyL') SW.lamp.on = true; if (e.code === 'KeyR') reset(); if (e.code === 'KeyV') toggleFP(); if (e.code === 'KeyB') summonBoss(); if (e.code === 'KeyF') chargeStart(); if (KEYMAP[e.code]) skillChargeStart(KEYMAP[e.code]); });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyL') SW.lamp.on = false; if (e.code === 'KeyF') chargeEnd(); if (KEYMAP[e.code] && skc.key === KEYMAP[e.code]) skillChargeEnd(); });
 canvas.addEventListener('mousedown', (e) => { if (!started) return; if (!isTouch && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); if (e.button === 0) { if (slashWin) { mouseDraw = true; slashWin.cur = [{ x: innerWidth / 2, y: innerHeight * .45 }]; slashWin.strokes.push(slashWin.cur); } else chargeStart(); } if (e.button === 2) { scope = !scope; $('scb').classList.toggle('on', scope); } });
 addEventListener('mouseup', (e) => { if (e.button === 0) { mouseDraw = false; chargeEnd(); } });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2680,6 +2745,7 @@ setSkill(curSkill);
     if (W.classList.contains('on')) { closeWheel(); W.classList.remove('keep'); return; } layout(); W.classList.add('on', 'keep'); clearTimeout(keepT); keepT = setTimeout(() => W.classList.remove('on', 'keep'), 4000); try { navigator.vibrate && CFG.vib && navigator.vibrate(10); } catch (_) {} });
 }
 $('climb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); climbGo(); });
+{ const b = $('lamp'), on = (v) => (e) => { e.preventDefault(); e.stopPropagation(); SW.lamp.on = v; }; b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); }   /* 🏮 누르고 있는 동안 등불 */
 document.querySelectorAll('#wheel button').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (!k || k === curSkill) return;
   skillChargeCancel(); setSkill(k); say(`${SK[k].em} ${SK[k].kr} 선택`, '#dff4ff'); $('wheel').classList.remove('on', 'keep'); }));   /* 스킬 버튼을 누른 채 다른 손가락으로 골라도 돼요 */
 function skillChargeCancel() { if (!skc.key) return; if (skc.key === 'wind' && gravHold) gravThrow(1); skc.key = null; if (skc.circ) { killMesh(skc.circ); skc.circ = null; } m_resetCharge(); }
@@ -3098,7 +3164,7 @@ function tick() {
   if (!boss && started && bossAuto > 0) { bossAuto -= raw; if (bossAuto <= 0) summonBoss(); }   // 시작 50초 뒤 마왕 등장
   for (let i = spells.length - 1; i >= 0; i--) if (!spells[i].update.call(spells[i], dt)) spells.splice(i, 1);
   darkK += (darkTarget - darkK) * Math.min(1, raw * 3); hemi.intensity = 1.15 * (1 - .6 * darkK); sun.intensity = 2.2 * (1 - .7 * darkK);
-  updateChunks(dt); updateFX(dt); updateCracks(dt); updateGlows(dt); updateDecoy(dt); updateWarp(dt); updateClimb(dt); if (!talking) updateEnemies(dt, time); updateTrail();
+  updateChunks(dt); updateFX(dt); updateCracks(dt); updateGlows(dt); updateDecoy(dt); updateWarp(dt); updateClimb(dt); updateSwarm(dt); if (!talking) updateEnemies(dt, time); updateTrail();
   if (normalsDirty) { ground.geometry.computeVertexNormals(); normalsDirty = false; }   // 프레임당 한 번만
   if (P.vel.length() > 30 && Math.random() < .3) puff(_t1.copy(P.pos).setY(Math.max(heightAt(P.pos.x, P.pos.z) + .5, P.pos.y)), 3, 0xb8bcc4, 1.2);
   drawOverlay(raw, clamp((P.vel.length() - 25) / 40, 0, 1)); drawShatter(raw); drawComics(raw); drawSlash();
@@ -3115,4 +3181,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { BT, BTlast, bossSense, THREE, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { BT, BTlast, bossSense, THREE, SW, swarmAlarm, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

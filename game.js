@@ -166,7 +166,7 @@ const SUN_DIR = new THREE.Vector3(40, 80, 25).normalize();
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  { const sky = new THREE.Mesh(new THREE.SphereGeometry(560, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -2; sky.onBeforeRender = () => sky.position.copy(camera.position); scene.add(sky); }   /* 하늘은 늘 카메라 중심, 맨 먼저 그려서 먼 산맥이 가려지지 않게 */
+  { const sky = new THREE.Mesh(new THREE.SphereGeometry(560, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -2; window.__skyMesh = sky; sky.onBeforeRender = () => sky.position.copy(camera.position); scene.add(sky); }   /* 하늘은 늘 카메라 중심, 맨 먼저 그려서 먼 산맥이 가려지지 않게 */
   scene.fog.color.setRGB(HOR[0] / 255, HOR[1] / 255, HOR[2] / 255, THREE.SRGBColorSpace); buildVista(scene.fog.color.getHex());   /* 산맥 안개색을 실제 지평선 색에 맞춰요 */
 }
 const cloudLayer = (() => {
@@ -174,7 +174,7 @@ const cloudLayer = (() => {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = fbm(x / S * 6, y / S * 6), a = sstep(.5, .75, n), i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255 - sstep(.62, .9, n) * 60; d[i + 3] = a * 210; }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, opacity: .75 }));
-  m.rotation.x = Math.PI / 2; m.position.y = 230; scene.add(m); return t;
+  m.rotation.x = Math.PI / 2; m.position.y = 230; scene.add(m); window.__cloudMesh = m; return t;
 })();
 
 let normalsDirty = false;
@@ -551,6 +551,27 @@ function heroIK(R, dt) {
   }
 }
 hero.userData.ik = heroIK;
+/* 🐾 3장 「작아진 마법사」 시험판 (?lab=tiny): 0.32배로 작아진 몸 + 낮은 카메라 + 밤 도시 (새 텍스처·모델 0, 불빛은 점·스프라이트로) */
+const TINY = { on: false, k: .32, night: null };
+function setNight() { if (TINY.night) return; const N = TINY.night = new THREE.Group(); scene.add(N);
+  hemi.color.set(0x34447a); hemi.groundColor.set(0x141018); hemi.intensity = .55; sun.color.set(0x9fb4ff); sun.intensity = .55;
+  scene.fog.color.set(0x0c1226); scene.fog.near = 18; scene.fog.far = 190; if (window.__skyMesh) window.__skyMesh.material.color.set(0x1a2244);
+  if (typeof VISTA !== 'undefined') VISTA.traverse((o) => { if (o.material && o.material.color) o.material.color.multiplyScalar(.35); });
+  const pos = [], col = [], c = new THREE.Color();   // 창문 불빛: 건물 벽마다 띄엄띄엄 켜진 창
+  for (const b of buildings) { const u = b.userData; if (u.type === 'lab') continue; const n = Math.min(70, Math.round(u.w * u.h * .1));
+    for (let i = 0; i < n; i++) { if (Math.random() < .45) continue; const side = Math.random() * 4 | 0, y = rnd(1.5, u.h - 1), t = rnd(-.45, .45);
+      const x = side < 2 ? t * u.w : (side === 2 ? .51 : -.51) * u.w, z = side < 2 ? (side ? .51 : -.51) * u.d : t * u.d; pos.push(b.position.x + x, b.position.y - u.h / 2 + y, b.position.z + z);
+      c.setHex(Math.random() < .75 ? 0xffc879 : 0x9fd8ff).multiplyScalar(rnd(.7, 1.2)); col.push(c.r, c.g, c.b); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  N.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.7, vertexColors: true, map: softTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true })));
+  for (let i = 0; i < 26; i++) {   // 가로등: 불빛 + 바닥의 둥근 빛 웅덩이 (밝은 곳은 들키기 쉬운 곳)
+    const x = rnd(-140, 140), z = rnd(-140, 140); if (buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 2 && Math.abs(b.position.z - z) < b.userData.d / 2 + 2)) continue; const y = heightAt(x, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 5.5, 6), new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: .6 })); pole.position.set(x, y + 2.75, z); N.add(pole);
+    const bulb = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffd9a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); bulb.scale.setScalar(3.2); bulb.position.set(x, y + 5.6, z); N.add(bulb);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softTex, color: 0xffc98a, transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false })); pool.position.set(x, y + .06, z); N.add(pool); }
+  ground.material.color.setScalar(.42); if (window.__cloudMesh) window.__cloudMesh.material.color.multiplyScalar(.22);
+  bloom.strength = .75; bloom.threshold = .55; }
+function setTiny(on) { if (TINY.on === on) return; TINY.on = on; hero.scale.multiplyScalar(on ? TINY.k : 1 / TINY.k); if (on) setNight(); }
 function makeIKLab() {   // 🧪 기술연습장 (?lab=ik): 계단 7칸 + 경사 블록에서 발 IK를 확인해요 (본 게임엔 안 생겨요)
   const mat = new THREE.MeshStandardMaterial({ color: 0xc9c2b4, roughness: .9 }), x0 = P.pos.x + 6, z0 = P.pos.z;
   for (let i = 0; i < 7; i++) { const h = .35 * (i + 1), m = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, 3), mat), g = heightAt(x0 + i * 1.4, z0);
@@ -2150,7 +2171,7 @@ function cast(key, src = '') {
 
 /* ---------- 입력: 키보드·마우스 (좌클릭 짧게 = 빔, 길게 = 기 모아 대폭발) ---------- */
 const keys = {}; let started = false;
-$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; setTimeout(() => { const rq = new URLSearchParams(location.search).get('room'); if (rq && !room) { joinRoom(rq); return; } if (mode === 'story') storyBegin(0); else if (mode === 'cont') storyBegin(+LS.get('pots_story') || 0); if (new URLSearchParams(location.search).get('lab') === 'ik') makeIKLab(); }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });
+$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; setTimeout(() => { const rq = new URLSearchParams(location.search).get('room'); if (rq && !room) { joinRoom(rq); return; } if (mode === 'story') storyBegin(0); else if (mode === 'cont') storyBegin(+LS.get('pots_story') || 0); { const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); if (lab === 'tiny') setTiny(true); } }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });
 const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'aptdrop', Digit5: 'sinkhole', Digit6: 'domain', Digit7: 'barrier', Digit8: 'cleave', Digit9: 'thunder', Digit0: 'wind', KeyT: 'thunder', KeyG: 'wind', KeyE: 'earth', KeyM: 'mirror' };
 addEventListener('keydown', (e) => { keys[e.code] = true; if (!started || e.repeat) return; if (e.code === 'KeyR') reset(); if (e.code === 'KeyV') toggleFP(); if (e.code === 'KeyB') summonBoss(); if (e.code === 'KeyF') chargeStart(); if (KEYMAP[e.code]) skillChargeStart(KEYMAP[e.code]); });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyF') chargeEnd(); if (KEYMAP[e.code] && skc.key === KEYMAP[e.code]) skillChargeEnd(); });
@@ -3014,10 +3035,10 @@ function tick() {
   if (fp) {   // 1인칭: 머리 위치에서 그대로 봐요
     camPos.copy(P.pos).add(_v.set(0, 2.6, 0)); camera.position.copy(camPos).addScaledVector(BACK, camKick * .3); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   } else {
-    const want = _t1.copy(P.pos).addScaledVector(BACK, 9).add(_v.set(0, 3.4, 0)); want.y = Math.max(want.y, heightAt(want.x, want.z) + .5);
+    const want = _t1.copy(P.pos).addScaledVector(BACK, TINY.on ? 3.4 : 9).add(_v.set(0, TINY.on ? 1.05 : 3.4, 0)); want.y = Math.max(want.y, heightAt(want.x, want.z) + .5);
     camPos.lerp(want, 1 - Math.pow(.002, raw)); camera.position.copy(camPos).addScaledVector(BACK, camKick);
-    { const head = _t2.copy(P.pos).add(_v.set(0, 2.2, 0)), f = segBuildings(head, camera.position); if (f < 1) { camera.position.lerpVectors(head, camera.position, Math.max(.08, f - .04)); camPos.copy(camera.position); } }   // 벽 뒤로 카메라가 들어가지 않게
-    camera.lookAt(_t2.copy(P.pos).add(_v.set(0, 2.2, 0)).addScaledVector(BACK, -6));
+    { const head = _t2.copy(P.pos).add(_v.set(0, TINY.on ? .75 : 2.2, 0)), f = segBuildings(head, camera.position); if (f < 1) { camera.position.lerpVectors(head, camera.position, Math.max(.08, f - .04)); camPos.copy(camera.position); } }   // 벽 뒤로 카메라가 들어가지 않게
+    camera.lookAt(_t2.copy(P.pos).add(_v.set(0, TINY.on ? 1.6 : 2.2, 0)).addScaledVector(BACK, -6));
   }
   { let dy = P.yaw - (camYawPrev ?? P.yaw); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYawPrev = P.yaw; const rate = dy / Math.max(.008, raw);   /* 🎥 빠르게 돌면 화면이 살짝 기울고 당겨져서 입체감 */
     camRollV += (clamp(rate * .05, -.16, .16) - camRollV) * Math.min(1, raw * 7); camTurnF += (Math.min(9, Math.abs(rate) * 2.4) - camTurnF) * Math.min(1, raw * 6); if (Math.abs(camRollV) > .001) camera.rotateZ(camRollV); }
@@ -3052,4 +3073,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { BT, BTlast, bossSense, THREE, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { BT, BTlast, bossSense, THREE, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

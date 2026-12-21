@@ -100,6 +100,7 @@ const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
 function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(ix, iz) * (1 - u) + hash(ix + 1, iz) * u) * (1 - v) + (hash(ix, iz + 1) * (1 - u) + hash(ix + 1, iz + 1) * u) * v; }
 const fbm = (x, z) => vnoise(x, z) * .5 + vnoise(x * 2.1, z * 2.1) * .25 + vnoise(x * 4.3, z * 4.3) * .125 + vnoise(x * 8.7, z * 8.7) * .0625;
+const STAGE = { on:false, world:1, caves:0, phase:'boss', letters:0, drone:null, t:0 };   // 보스→동굴→마법문→다음 세계→보스→동굴→클리어
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const LAKE = { x: -78, z: 62, r: 30 };
 const riverZ = (x) => 52 - (x + 78) * .12 + 9 * Math.sin(x * .055);
@@ -611,7 +612,7 @@ function updateSwarm(dt) {
   for (const E of SW.eyes) { const a = t * E.sp + E.ph, x = E.c.x + Math.cos(a) * E.R, z = E.c.z + Math.sin(a * 1.3) * E.R, y = heightAt(x, z);
     E.m.position.set(x, y + .08, z); E.beam.position.set(x, y + 13, z); E.m.material.opacity = SW.on ? .2 : .45 + Math.sin(t * 6) * .08;
     if (!CAVE.on && !SW.on && !climb.cling && Math.hypot(P.pos.x - x, P.pos.z - z) < 3.4 && P.pos.y - y < 4 && !underRubble(P.pos) && P.pos.y > WATER - 1.5) swarmAlarm(_t1.set(x, y, z)); }
-  if (!SW.on) { if ($('lamp').style.display !== 'flex') $('lamp').style.display = 'flex'; updateLamp(dt); return; }
+  if (!SW.on) { if ((TINY.on || STAGE.on || CAVE.on) && $('lamp').style.display !== 'flex') $('lamp').style.display = 'flex'; updateLamp(dt); return; }
   SW.t += dt; const hide = caveHidden() || underRubble(P.pos) || P.pos.y < WATER - 1.5 || (climb.cling && P.pos.y - heightAt(P.pos.x, P.pos.z) > 4.5), D = SW.door;
   let near = 0, n = 0;
   for (let i = 0; i < SWN; i++) { if (!SW.alive[i]) continue; const p = SW.pos[i], v = SW.vel[i];
@@ -705,18 +706,42 @@ function caveEnter() { if (CAVE.on) return; CAVE.on = true; if (!CAVE.g) caveBui
   CAVE.prev = { hc: hemi.intensity, si: sun.intensity, fc: scene.fog.color.getHex(), fn: scene.fog.near, ff: scene.fog.far, bg: scene.background };
   hemi.intensity = .06; sun.intensity = 0; scene.fog.color.set(0x030306); scene.fog.near = 1.5; scene.fog.far = 24; scene.background = new THREE.Color(0x030306);
   if (!CAVE.light) { CAVE.light = new THREE.PointLight(0xffc98a, 6, 7, 1.6); CAVE.spot = new THREE.SpotLight(0xffd9a0, 0, 24, .5, .6, 1.2); scene.add(CAVE.light, CAVE.spot, CAVE.spot.target); }
-  P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say('🕳 지하 세계 — 등불로 길을 비추고, 바위 틈에 숨으며 마법문까지', '#cfb8ff'); }
+  STAGE.letters = 0; STAGE.t = 0; caveReset(); P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say(STAGE.on ? '🕳 동굴 — 편지 3장을 모아 마법문에 닿아라 (등불 누른 채 밀면 시선전환)' : '🕳 지하 세계 — 등불로 길을 비추고, 바위 틈에 숨으며 마법문까지', '#cfb8ff'); }
 function caveExit(win) { if (!CAVE.on) return; CAVE.on = false; CAVE.g.visible = false; CAVE.stash.forEach((b) => { b.visible = true; buildings.push(b); }); CAVE.hidden.forEach((o) => (o.visible = true)); SW.eyes.forEach((E) => { E.m.visible = E.beam.visible = true; });
   const p = CAVE.prev; hemi.intensity = p.hc; sun.intensity = p.si; scene.fog.color.setHex(p.fc); scene.fog.near = p.fn; scene.fog.far = p.ff; scene.background = p.bg; CAVE.light.intensity = 0; CAVE.spot.intensity = 0;
   if (SW.on) swarmEnd(''); if (CAVE.hole) P.pos.copy(CAVE.hole.p).add(_v.set(3, .5, 3)); P.vel.set(0, 0, 0);
-  if (win) { impact(2); say('🌀 다른 세계의 문에 닿았다! — 다음 장으로 이어져요', '#e0c8ff'); try { LS.set('pots_cave', '1'); } catch (_) {} } }
+  if (win) { impact(2); try { LS.set('pots_cave', '1'); } catch (_) {} if (STAGE.on) stageCaveClear(); else say('🌀 다른 세계의 문에 닿았다! — 다음 장으로 이어져요', '#e0c8ff'); } }
 const caveHidden = () => CAVE.on && CAVE.hides.some((h) => Math.hypot(P.pos.x - h.p.x, P.pos.z - h.p.z) < h.r);
 function caveHit(at, R, dmg) { if (!CAVE.on) return; for (const a of CAVE.ants) { if (a.hp <= 0) continue; if (Math.hypot(a.p.x - at.x, a.p.z - at.z) < R + .7) antHurt(a, dmg); } }
 function caveLine(o, d, len, w) { if (!CAVE.on) return; for (const a of CAVE.ants) { if (a.hp <= 0) continue; const rel = _v.copy(a.p).add(_v2.set(0, .6, 0)).sub(o), al = rel.dot(d); if (al < 0 || al > len) continue; if (rel.addScaledVector(d, -al).length() < w + .5) antHurt(a, 1.5); } }
 function antHurt(a, d) { a.hp -= d; a.st = 'chase'; a.last.copy(P.pos); a.lost = 0; burst(_t1.copy(a.p).add(_v.set(0, .7, 0)), 12, 5, 0xffb040, .4); if (a.hp <= 0) { burst(_t1.copy(a.p).add(_v.set(0, .6, 0)), 30, 7, 0x5a1e12, .6, 4); sfx.crumble(); } }
 function caveNoise(r) { if (!CAVE.on) return; for (const a of CAVE.ants) if (a.hp > 0 && a.st !== 'chase' && a.p.distanceTo(P.pos) < r) { a.st = 'search'; a.last.copy(P.pos); a.lost = 0; } }
+
+/* 🌍 스테이지 흐름: 보스전 → 동굴(편지 3장) → 마법문 → 다음 세계에 떨어짐 → 보스전 → 동굴 → 스테이지 클리어
+   흡수 원리만: Dark Meadow(빛나는 길잡이 점·둘러보기·안내 목소리), Courier of the Dead(편지 단서·오래 있을수록 거칠어짐·피하기), Stray(드론 동료), voxelcraft MIT(빛 전파 느낌) */
+function stageBossDown() { if (CAVE.on) return; STAGE.on = true; STAGE.phase = 'toCave'; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
+  setTimeout(() => { if (STAGE.phase === 'toCave') say('🕳 보스가 쓰러진 자리에 동굴 입구가 열렸다 — 보랏빛 기둥을 찾아가라', '#cfb8ff'); }, 2600); }
+function stageCaveClear() { STAGE.caves++;
+  if (STAGE.caves >= 2) { STAGE.on = false; STAGE.caves = 0; STAGE.world = 1; STAGE.phase = 'clear'; impact(3); say('✨ 스테이지 클리어! 두 세계를 무사히 건넜다', '#ffe08a'); try { LS.set('pots_stage_clear', '1'); } catch (_) {} return; }
+  STAGE.world++; STAGE.phase = 'fall'; P.pos.set(rnd(-30, 30), 90, rnd(-30, 30)); P.vel.set(0, -6, 0); P.hp = Math.min(100, P.hp + 40); hudHp();
+  say(`🌀 마법문을 통과해 ${STAGE.world}번째 세계에 떨어진다!`, '#e0c8ff');
+  setTimeout(() => { if (!boss && STAGE.on) { STAGE.phase = 'boss'; summonBoss(Date.now(), ['fox', 'golem', 'mech'][(STAGE.world - 1) % 3]); say('👹 다음 세계의 보스다 — 깨고 동굴을 찾아가라', '#ffb070'); } }, 3500); }
+function caveReset() { for (const a of CAVE.ants) { a.hp = 3; a.st = 'patrol'; a.p.copy(a.home); } for (const n of CAVE.nests) { n.used = false; n.g.children.forEach((m) => m.scale.set(1, 1.3, 1)); }
+  if (!CAVE.letterMesh) { CAVE.letterMesh = []; for (let k = 0; k < 3; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(2.2); CAVE.g.add(sp); CAVE.letterMesh.push(sp); } }
+  const rooms = []; for (let i = 2; i < CAVE.N - 2; i++) for (let j = 2; j < CAVE.N - 2; j++) if (!CAVE.grid[i * CAVE.N + j] && Math.hypot(i - 1, j - 1) > 6) rooms.push([i, j]);
+  CAVE.lettersAt = []; for (let k = 0; k < 3 && rooms.length; k++) { const [i, j] = rooms.splice(Math.random() * rooms.length | 0, 1)[0]; const c = caveC(i, j); CAVE.lettersAt.push(c); CAVE.letterMesh[k].position.set(c.x, 1.4, c.z); CAVE.letterMesh[k].visible = true; } }
+const LETTER_LINES = ['✉️ 편지: \"빛나는 버섯을 따라가면 문이 보인다\"', '✉️ 편지: \"개미는 등불을 정면으로 비추면 움찔한다\"', '✉️ 편지: \"오래 머물수록 동굴이 거칠어진다. 서둘러라\"'];
+function caveLetters(dt) { if (!CAVE.lettersAt) return; CAVE.lettersAt.forEach((c, k) => { const m = CAVE.letterMesh[k]; if (!m.visible) return; m.position.y = 1.4 + Math.sin(time * 3 + k * 2) * .25;
+  if (Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 1.8) { m.visible = false; STAGE.letters++; burst(_t1.copy(c).setY(1.4), 40, 6, 0xffe9a8, .7); say(`${LETTER_LINES[k]} (${STAGE.letters}/3)`, '#ffe9a8'); if (STAGE.letters >= 3) say('🌀 편지를 다 모았다 — 마법문이 열렸다!', '#e0c8ff'); } }); }
+function updateDrone(dt) { if (!STAGE.on && !CAVE.on) { if (STAGE.drone) STAGE.drone.visible = false; return; }
+  if (!STAGE.drone) { const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a94a8, roughness: .35, metalness: .7 })); g.add(body);
+    const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0x7ae8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); eye.scale.setScalar(.9); eye.position.z = .2; g.add(eye); scene.add(g); STAGE.drone = g; }
+  const d = STAGE.drone; d.visible = true; const tgt = CAVE.on ? (STAGE.letters < 3 && CAVE.lettersAt ? CAVE.lettersAt.find((c, k) => CAVE.letterMesh[k].visible) : CAVE.gate && CAVE.gate.p) : (CAVE.hole && CAVE.hole.p);
+  const want = _t1.copy(P.pos).add(_v.set(Math.sin(P.yaw + 2.4) * 2.2, 2.1 + Math.sin(time * 2.4) * .18, Math.cos(P.yaw + 2.4) * 2.2));
+  if (tgt && Math.random() < .02) spark(_t2.copy(d.position), _v.copy(tgt).sub(d.position).setY(0).normalize().multiplyScalar(7), 0x7ae8ff, .5, 0);   // 길잡이 빛 점
+  d.position.lerp(want, Math.min(1, dt * 3.2)); if (tgt) d.lookAt(_t2.copy(tgt).setY(d.position.y)); }
 function updateCave(dt) {
-  if (!TINY.on) return;
+  if (!TINY.on && !STAGE.on) return; updateDrone(dt); if (CAVE.on) { STAGE.t += dt; caveLetters(dt); }
   if (!CAVE.on) {   // 지상: 지하 통로 입구
     if (!CAVE.hole) { let p = null; for (let k = 0; k < 30 && !p; k++) { const a = rnd(0, 6.283), r = rnd(14, 22), x = clamp(P.pos.x + Math.cos(a) * r, -140, 140), z = clamp(P.pos.z + Math.sin(a) * r, -140, 140);
         if (!buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 2 && Math.abs(b.position.z - z) < b.userData.d / 2 + 2) && heightAt(x, z) > WATER + .3) p = new THREE.Vector3(x, heightAt(x, z), z); }
@@ -728,14 +753,14 @@ function updateCave(dt) {
     if (Math.hypot(P.pos.x - CAVE.hole.p.x, P.pos.z - CAVE.hole.p.z) < 1.4 && P.pos.y - CAVE.hole.p.y < 1.5 && !SW.on) caveEnter();
     return; }
   // 등불 = 시야
-  const L = SW.lamp, lit = L.on && L.over <= 0; CAVE.light.position.copy(P.pos).add(_v.set(0, 1.2, 0)); CAVE.light.intensity = lit ? 3 : 6; CAVE.light.distance = lit ? 5 : 6.5;
+  updateLamp(dt); const L = SW.lamp, lit = L.on && L.over <= 0; CAVE.light.position.copy(P.pos).add(_v.set(0, 1.2, 0)); CAVE.light.intensity = lit ? 3 : 6; CAVE.light.distance = lit ? 5 : 6.5;
   { const f = _t3.copy(aimDir()); CAVE.spot.position.copy(P.pos).add(_v.set(0, .9, 0)); CAVE.spot.target.position.copy(CAVE.spot.position).addScaledVector(f, 10); CAVE.spot.intensity = lit ? 28 : 0; }
   scene.fog.far = lit ? 30 : 16;
   if (P.dash > 0) caveNoise(13);   // 대시는 시끄러워요
   // 둥지
   for (const n of CAVE.nests) if (!n.used && Math.hypot(P.pos.x - n.p.x, P.pos.z - n.p.z) < 1.6) { n.used = true; n.g.children.forEach((m) => m.scale.multiplyScalar(.4)); swarmAlarm(_t1.copy(n.p)); }
   // 마법문
-  { const G = CAVE.gate; G.sw.rotation.z += dt * 1.5; if (!CAVE.done && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
+  { const G = CAVE.gate; G.sw.rotation.z += dt * 1.5; if (!CAVE.done && (!STAGE.on || STAGE.letters >= 3) && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
   // 개미
   const hid = caveHidden(), me = _t2.copy(P.pos).add(_v.set(0, .5, 0)); let nB = 0, nL = 0; const ea = CAVE.antE.geometry.attributes.position.array; let ne = 0;
   for (const a of CAVE.ants) { if (a.hp <= 0) continue; a.t += dt; a.scared = Math.max(0, a.scared - dt); a.bite -= dt;
@@ -745,7 +770,7 @@ function updateCave(dt) {
     if (a.st === 'search') { a.lost += dt; if (a.lost > 7) a.st = 'patrol'; }
     if (lit && d < 6 && _v.copy(a.p).sub(P.pos).setY(0).normalize().dot(_t1.copy(aimDir()).setY(0).normalize()) > .85) a.scared = Math.max(a.scared, .6);   // 등불을 정면으로 비추면 움찔
     let tgt, spd; if (a.scared > 0) { tgt = _t1.copy(a.p).add(_v.copy(a.p).sub(P.pos).setY(0).normalize().multiplyScalar(3)); spd = 4; }
-    else if (a.st === 'chase') { tgt = P.pos; spd = 6.6; } else if (a.st === 'search') { tgt = _t1.copy(a.last).add(_v.set(Math.cos(a.t) * 2.5, 0, Math.sin(a.t) * 2.5)); spd = 4.5; }
+    else if (a.st === 'chase') { tgt = P.pos; spd = 6.6 + Math.min(2.2, STAGE.t / 45); }   // 오래 있을수록 거칠어짐 (Courier 원리) else if (a.st === 'search') { tgt = _t1.copy(a.last).add(_v.set(Math.cos(a.t) * 2.5, 0, Math.sin(a.t) * 2.5)); spd = 4.5; }
     else { if (a.t > a.wt) { a.wt = a.t + rnd(2, 5); a.wp = a.home.clone().add(_v.set(rnd(-6, 6), 0, rnd(-6, 6))); } tgt = a.wp || a.home; spd = 2.2; }
     const want = _v.copy(tgt).sub(a.p).setY(0), wl = want.length(); if (wl > .3) { want.multiplyScalar(spd / wl); a.v.lerp(want, Math.min(1, dt * 4)); } else a.v.multiplyScalar(.8);
     let nx = a.p.x + a.v.x * dt, nz = a.p.z + a.v.z * dt; if (caveSolid(nx, a.p.z)) { nx = a.p.x; a.v.x *= -.3; } if (caveSolid(a.p.x, nz)) { nz = a.p.z; a.v.z *= -.3; } a.p.x = nx; a.p.z = nz; a.p.y = caveH(a.p.x, a.p.z);
@@ -1814,7 +1839,7 @@ function bossBlast(at, R, power) {
 function endAtk() { if (boss && boss.atk && boss.atk.end) boss.atk.end(); if (boss) boss.atk = null; }
 function bossTransform() { endAtk(); boss.phase = 'transform'; boss.t = 0; boss.form2 = true; impact(5); slowmo = .5; shake = 2.4; sfx.boom(2); screenShatter(); say('💀 마왕의 껍질이 깨진다 — 2형태!', '#ff9070'); bossHud(); }
 function bossDie() { if (!boss || boss.phase === 'die') return; endAtk(); boss.phase = 'die'; boss.t = 0; impact(5); slowmo = .7; hitstop = .15; shake = 2.5; sfx.boom(2); screenShatter(); say(boss.kind === 'fox' ? '🦊 구미호 토벌!' : boss.kind === 'mech' ? '🤖 기계 거신 파괴!' : '👑 마왕 토벌!', '#ffe08a');
-  if (boss.kind === 'fox' && LS.get('pots_mirror') !== '1') { LS.set('pots_mirror', '1'); markLocks(); setTimeout(() => say('🪞 새 스킬 「거울복사」 — 맞는 순간 쓰면 공격을 그대로 돌려줘요', '#bfe8ff'), 1800); } }
+  stageBossDown(); if (boss.kind === 'fox' && LS.get('pots_mirror') !== '1') { LS.set('pots_mirror', '1'); markLocks(); setTimeout(() => say('🪞 새 스킬 「거울복사」 — 맞는 순간 쓰면 공격을 그대로 돌려줘요', '#bfe8ff'), 1800); } }
 function removeBoss(next = false) { if (!boss) return; if (boss.fx) foxCleanup(boss); hostileOrbs.forEach((O) => scene.remove(O.m)); hostileOrbs.length = 0; $('nova').style.opacity = 0; sunMat.uniforms.uCol.value = 0; if (next && story) { story.bossDown = true; next = false; } if (MECH) scene.remove(MECH); if (next) setTimeout(() => { if (!boss) { spawnRivals(5); say('👀 새 마법사들이 도시에 숨어들었어요', '#ffb070'); } }, 4000); endAtk(); scene.remove(boss.g); if (GIANT) scene.remove(GIANT); killTear(boss.tear); boss.shards.forEach((s) => scene.remove(s.m)); boss = null; $('bossbar').style.display = 'none'; }
 function updateBoss(dt) {
   if (!boss) return; const B = boss, g = B.g, U = g.userData; B.t += dt;
@@ -2867,7 +2892,10 @@ setSkill(curSkill);
     if (W.classList.contains('on')) { closeWheel(); W.classList.remove('keep'); return; } layout(); W.classList.add('on', 'keep'); clearTimeout(keepT); keepT = setTimeout(() => W.classList.remove('on', 'keep'), 4000); try { navigator.vibrate && CFG.vib && navigator.vibrate(10); } catch (_) {} });
 }
 $('climb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); climbGo(); });
-{ const b = $('lamp'), on = (v) => (e) => { e.preventDefault(); e.stopPropagation(); SW.lamp.on = v; }; b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); }   /* 🏮 누르고 있는 동안 등불 */
+{ const b = $('lamp'); let lx=0, ly=0, down=false;   /* 🏮 누른 채 밀면 등불 켜진 상태로 시선전환 */
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); down=true; lx=e.clientX; ly=e.clientY; SW.lamp.on=true; try{b.setPointerCapture(e.pointerId);}catch(_){} });
+  b.addEventListener('pointermove', (e) => { if(!down) return; const sn=(scope?.3:1)*CFG.sens; P.yaw-=(e.clientX-lx)*.007*sn; P.pitch=clamp(P.pitch-(e.clientY-ly)*.007*sn,-1.3,1.2); lx=e.clientX; ly=e.clientY; });
+  const off=(e)=>{ down=false; SW.lamp.on=false; }; b.addEventListener('pointerup',off); b.addEventListener('pointercancel',off); }
 document.querySelectorAll('#wheel button').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (!k || k === curSkill) return;
   skillChargeCancel(); setSkill(k); say(`${SK[k].em} ${SK[k].kr} 선택`, '#dff4ff'); $('wheel').classList.remove('on', 'keep'); }));   /* 스킬 버튼을 누른 채 다른 손가락으로 골라도 돼요 */
 function skillChargeCancel() { if (!skc.key) return; if (skc.key === 'wind' && gravHold) gravThrow(1); skc.key = null; if (skc.circ) { killMesh(skc.circ); skc.circ = null; } m_resetCharge(); }
@@ -3304,4 +3332,4 @@ tick();
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
 { const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { BT, BTlast, bossSense, THREE, caveC, CAVE, caveEnter, caveExit, SW, swarmAlarm, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+window.__sb = { BT, BTlast, bossSense, THREE, caveC, CAVE, caveEnter, caveExit, STAGE, stageBossDown, stageCaveClear, SW, swarmAlarm, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

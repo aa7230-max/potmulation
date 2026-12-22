@@ -100,7 +100,9 @@ const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
 function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(ix, iz) * (1 - u) + hash(ix + 1, iz) * u) * (1 - v) + (hash(ix, iz + 1) * (1 - u) + hash(ix + 1, iz + 1) * u) * v; }
 const fbm = (x, z) => vnoise(x, z) * .5 + vnoise(x * 2.1, z * 2.1) * .25 + vnoise(x * 4.3, z * 4.3) * .125 + vnoise(x * 8.7, z * 8.7) * .0625;
-const STAGE = { on:false, world:1, caves:0, phase:'legion', letters:0, drone:null, t:0, purs:[], pursT:0, stealth:0, stealthCd:0, mapT:0, mapBig:0 };   // 군단→보스→몰려옴→동굴 도망→미니맵·추격·은신→다음 세계
+const STAGE = { on:true, world:1, caves:0, phase:'legion', letters:0, drone:null, t:0, purs:[], pursT:0, stealth:0, stealthCd:0, mapT:0, mapBig:0 };   // 🌅모든 모드 통합: 기본(아침 군단→스테이지 보스)→🌙밤 여우불→🕳동굴탐험(마법군단 추격→큰 던전 개미왕)→🌀마법문 클리어→다음 스테이지 아침
+const stageBossKind = (w = STAGE.world) => w % 2 === 0 ? 'mech' : 'golem';   // 1스테이지 태양거신, 2스테이지 기계왕, 이후 번갈아
+const stageBossName = (w = STAGE.world) => stageBossKind(w) === 'mech' ? '🤖 기계왕' : '☀️ 태양거신';
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const LAKE = { x: -78, z: 62, r: 30 };
 const riverZ = (x) => 52 - (x + 78) * .12 + 9 * Math.sin(x * .055);
@@ -693,6 +695,10 @@ function caveBuild() {
   const rooms = []; for (let k = 0; k < 8; k++) { const i = 3 + (Math.random() * (N - 6) | 0), j = 3 + (Math.random() * (N - 6) | 0); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) G[(i + a) * N + j + b] = 0; rooms.push([i, j]); }   // 넓은 방 (개미 둥지)
   CAVE.grid = G; const dist = new Int32Array(N * N).fill(-1), prevC = new Int32Array(N * N).fill(-1), q = [[1, 1]]; dist[N + 1] = 0; let far = [1, 1];
   while (q.length) { const [i, j] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b, k = x * N + y; if (G[k] || dist[k] >= 0) continue; dist[k] = dist[i * N + j] + 1; prevC[k] = i * N + j; if (dist[k] > dist[far[0] * N + far[1]]) far = [x, y]; q.push([x, y]); } }
+  // 👑 큰 던전: 가장 먼 곳 둘레 5×5칸(약 32m)을 통째로 열어 개미왕과 싸우는 한 곳으로 만들어요. 마법문도 이 던전 안에 있어요
+  const ai = clamp(far[0], 3, N - 4), aj = clamp(far[1], 3, N - 4);
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) G[(ai + a) * N + aj + b] = 0;
+  CAVE.arena = { i: ai, j: aj, c: caveC(ai, aj), r: CAVE.T * 2.5 };
   CAVE.start = caveC(1, 1); const g = CAVE.g = new THREE.Group(); scene.add(g); const OXV = new THREE.Vector3(CAVE_OX, 0, 0);
   // 벽: 길과 맞닿은 바위만 그려요 (인스턴스 2개 = 그리기 2번)
   const edge = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (G[i * N + j] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const x = i + a, y = j + b; return x >= 0 && y >= 0 && x < N && y < N && !G[x * N + y]; })) edge.push([i, j]);
@@ -722,10 +728,15 @@ function caveBuild() {
     const c = caveC(i, j), arch = new THREE.Group(); for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), rockM); r.position.set(s * 1.1, .9, 0); r.scale.set(.8, 1.4, .9); arch.add(r); }
     const top = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), rockM); top.position.y = 2.2; top.scale.set(1.6, .6, 1); arch.add(top); arch.position.copy(c); arch.rotation.y = Math.atan2(open[0][0], open[0][1]); g.add(arch); CAVE.hides.push({ p: c, r: 1.3 }); }
   // 🌀 마법문
-  { const c = caveC(far[0], far[1]), gg = new THREE.Group(); const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, .18, 8, 40), new THREE.MeshBasicMaterial({ color: 0xb08aff })); ring.position.y = 2.2; gg.add(ring);
+  { const c = new THREE.Vector3(CAVE.arena.c.x + Math.sign(far[0] - CAVE.arena.i || 1) * CAVE.arena.r * .68, 0, CAVE.arena.c.z + Math.sign(far[1] - CAVE.arena.j || 1) * CAVE.arena.r * .68), gg = new THREE.Group();   // 마법문은 던전 안쪽 가장자리에 const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, .18, 8, 40), new THREE.MeshBasicMaterial({ color: 0xb08aff })); ring.position.y = 2.2; gg.add(ring);
     const sw = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), new THREE.MeshBasicMaterial({ map: MAGIC_TEX[1] || magicTex, color: 0x9a7aff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); sw.position.y = 2.2; gg.add(sw);
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0x8a6aff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(9); gl.position.y = 2.2; gg.add(gl);
     gg.position.copy(c); gg.rotation.y = rnd(0, 6); g.add(gg); CAVE.gate = { g: gg, sw, p: c }; }
+  // 👑 던전 표시: 바닥 큰 링 + 모서리 기둥 4개 + 보라 빛 (새 텍스처·모델 0)
+  { const ac = CAVE.arena.c, ring = new THREE.Mesh(new THREE.RingGeometry(CAVE.arena.r - 1.2, CAVE.arena.r, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.position.set(ac.x, .12, ac.z); g.add(ring); CAVE.arena.ring = ring;
+    for (const [sx, sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) { const pil = new THREE.Mesh(new THREE.CylinderGeometry(.7, .95, 8.2, 7), rockM); pil.position.set(ac.x + sx * CAVE.arena.r * .92, 4.1, ac.z + sz * CAVE.arena.r * .92); g.add(pil);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xff9a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(4.5); gl.position.set(pil.position.x, 6.8, pil.position.z); g.add(gl); } }
   // 🐜 거대 개미: 몸(머리·가슴·배·큰턱·더듬이)을 한 덩어리로, 다리는 따로 인스턴스 (그리기 2번)
   const shell = new THREE.MeshStandardMaterial({ color: 0x5a1e12, roughness: .35, metalness: .25, flatShading: true }), sp = new THREE.SphereGeometry(1, 8, 6);
   const body = mergeGeos([[sp, M4(0, .55, .75, .32, .28, .34)], [sp, M4(0, .6, .25, .22, .2, .32)], [sp, M4(0, .7, -.45, .42, .36, .55)], [new THREE.ConeGeometry(.05, .35, 4), M4(.12, .5, 1.08, 1, 1, 1, Math.PI / 2, 0, -.4)], [new THREE.ConeGeometry(.05, .35, 4), M4(-.12, .5, 1.08, 1, 1, 1, Math.PI / 2, 0, .4)],
@@ -736,24 +747,24 @@ function caveBuild() {
   let n = 0; for (const [ri, rj] of rooms) { if (Math.hypot(ri - 1, rj - 1) < 5) continue; const home = caveC(ri, rj); for (let k = 0; k < 6 && n < NA; k++, n++) CAVE.ants.push({ p: home.clone().add(_v.set(rnd(-3, 3), 0, rnd(-3, 3))), v: new THREE.Vector3(), home, yaw: rnd(0, 6), st: 'patrol', hp: 3, t: rnd(0, 5), wt: 0, last: new THREE.Vector3(), lost: 0, bite: 0, scared: 0, ph: rnd(0, 6) }); }
   // 👑 개미보스: 방마다 중간중간 큰 개미 (크기 2.3배, 체력 많음)
   CAVE.ants.forEach((a, i) => { if (i % 8 === 3) { a.boss = 1; a.hp = 16; } a.slow = 0; a.burn = 0; a.burnT = 0; a.smokeT = 0; });
-  { const st = CAVE.ants.find((a) => a.boss) || CAVE.ants[0]; if (st) { st.stalker = 1; st.king = 1; st.hp = 48; st.path = []; st.pi = 0; st.repath = 0; CAVE.stalker = st; } }   // 🐜 추격 개미 한 마리: 느리지만 끝까지 따라와요 — 공격·등불로 늦추고 도망치는 게 핵심
+  { const st = CAVE.ants[0]; if (st) { st.stalker = 1; st.king = 1; st.boss = 1; st.hp = 48; st.home.copy(CAVE.arena.c); st.p.copy(CAVE.arena.c); st.path = []; st.pi = 0; st.repath = 0; CAVE.stalker = st; } for (const a of CAVE.ants) if (!a.king) { a.boss = 0; a.hp = 0; } }   // 👑 동굴 안에는 개미왕 한 마리만 — 큰 던전에서 기다려요. 나머지는 전부 제거
   // 🥚 벌레 알 둥지: 밟으면 잉크 벌레 떼가 깨어나요
   for (let k = 0; k < 3; k++) { let c = null; for (let t = 0; t < 40 && !c; t++) { const i = 1 + (Math.random() * (N - 2) | 0), j = 1 + (Math.random() * (N - 2) | 0); if (!G[i * N + j] && Math.hypot(i - 1, j - 1) > 6) c = caveC(i, j); } if (!c) continue;
     const nest = new THREE.Group(); for (let e = 0; e < 7; e++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.22, 6, 5), new THREE.MeshStandardMaterial({ color: 0x2a1f3a, roughness: .3, emissive: 0x200a30 })); m.position.set(rnd(-.7, .7), .2, rnd(-.7, .7)); m.scale.y = 1.3; nest.add(m); }
     nest.position.copy(c); g.add(nest); CAVE.nests.push({ p: c, g: nest, used: false }); }
 }
 function caveEnter() { if (CAVE.on) return; CAVE.on = true; if (!CAVE.g) caveBuild(); CAVE.g.visible = true; CAVE.done = false; CAVE.hush = false; CAVE.antSndT = 0; CAVE.antCryT = 4;
-  CAVE.stash = buildings.splice(0); CAVE.stash.forEach((b) => (b.visible = false)); clearEnemies(); clearPursuers(); STAGE.pursT = 5; if (STAGE.on) STAGE.phase = 'cave';
+  CAVE.stash = buildings.splice(0); CAVE.stash.forEach((b) => (b.visible = false)); clearEnemies(); clearPursuers(); STAGE.pursT = 2.5; STAGE.on = true; STAGE.phase = 'cave'; CAVE.arenaSaid = 0;
   CAVE.hidden = [ground, window.__skyMesh, window.__cloudMesh, VISTA, TINY.night, typeof water !== 'undefined' ? water : null, ...rubble.map((r) => r.g)].filter(Boolean); CAVE.hidden.forEach((o) => (o.visible = false));
   SW.eyes.forEach((E) => { E.m.visible = E.beam.visible = false; }); if (SW.on) swarmEnd('');
   CAVE.prev = { hc: hemi.intensity, si: sun.intensity, fc: scene.fog.color.getHex(), fn: scene.fog.near, ff: scene.fog.far, bg: scene.background };
   sun.castShadow = false; hemi.intensity = .55; sun.intensity = .25; scene.fog.color.set(0x241c33); scene.fog.near = 10; scene.fog.far = 72; scene.background = new THREE.Color(0x241c33);
   if (!CAVE.light) { CAVE.light = new THREE.PointLight(0xffc98a, 14, 13, 1.4); CAVE.spot = new THREE.SpotLight(0xffd9a0, 0, 24, .5, .6, 1.2); scene.add(CAVE.light, CAVE.spot, CAVE.spot.target); }
-  STAGE.letters = 0; STAGE.t = 0; caveReset(); P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say(STAGE.on ? '🕳 동굴 — 마법군사들이 쫓아 들어온다! 미로를 도망치며 👑거대 개미왕 한 마리를 쓰러뜨리면 🌀마법문이 개방돼요. 공격·🏮등불로 늦추고, 🤫숨죽이기(꾹)로 발소리 줄여 도망·은신! 발소리·울음이 가까워지면 개미왕이 온 거예요' : '🕳 지하 세계 — 등불로 길을 비추고, 바위 틈에 숨으며 마법문까지', '#cfb8ff'); }
+  STAGE.letters = 0; STAGE.t = 0; caveReset(); P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say('🕳 동굴탐험 — 마법군단이 쫓아 들어온다! 싸우며 도망쳐 미니맵·보라 다이아 따라 큰 던전까지 가서 👑개미왕 한 마리를 쓰러뜨리면 🌀마법문이 개방돼요. 🤫숨죽이기(꾹)·👻은신으로 따돌려라', '#cfb8ff'); }
 function caveExit(win) { if (!CAVE.on) return; CAVE.on = false; CAVE.hush = false; clearPursuers(); endStealth(); CAVE.g.visible = false; CAVE.stash.forEach((b) => { b.visible = true; buildings.push(b); }); CAVE.hidden.forEach((o) => (o.visible = true)); SW.eyes.forEach((E) => { E.m.visible = E.beam.visible = true; });
   sun.castShadow = true; const p = CAVE.prev; hemi.intensity = p.hc; sun.intensity = p.si; scene.fog.color.setHex(p.fc); scene.fog.near = p.fn; scene.fog.far = p.ff; scene.background = p.bg; CAVE.light.intensity = 0; CAVE.spot.intensity = 0;
   if (SW.on) swarmEnd(''); if (CAVE.hole) P.pos.copy(CAVE.hole.p).add(_v.set(3, .5, 3)); P.vel.set(0, 0, 0);
-  if (win) { impact(2); try { LS.set('pots_cave', '1'); } catch (_) {} if (STAGE.on) stageCaveClear(); else say('🌀 다른 세계의 문에 닿았다! — 다음 장으로 이어져요', '#e0c8ff'); } }
+  if (win) { impact(2); try { LS.set('pots_cave', '1'); } catch (_) {} stageCaveClear(); } }
 const caveHidden = () => CAVE.on && CAVE.hides.some((h) => Math.hypot(P.pos.x - h.p.x, P.pos.z - h.p.z) < h.r);
 function caveHit(at, R, dmg) { if (!CAVE.on) return; for (const a of CAVE.ants) { if (a.hp <= 0) continue; if (Math.hypot(a.p.x - at.x, a.p.z - at.z) < R + (a.king ? 2.4 : a.boss ? 1.6 : .7)) antHurt(a, dmg); }
   for (let i = STAGE.purs.length - 1; i >= 0; i--) { const q = STAGE.purs[i]; if (Math.hypot(q.p.x - at.x, q.p.z - at.z) < R + .7) pursHurt(i, dmg); } }
@@ -773,7 +784,7 @@ function caveWallBreak(o, d, maxLen, big) { if (!CAVE.on || !CAVE.grid) return 0
     return t; }
   return 0; }
 function antHurt(a, d) { const wasBurn = (a.burn || 0) > 0; a.hp -= d; a.slow = Math.max(a.slow || 0, a.stalker ? 2.6 : 1.8); a.burn = Math.max(a.burn || 0, a.boss || a.stalker ? 3.4 : 2.6); a.st = 'chase'; a.last.copy(P.pos); a.lost = 0;   // 🔥 공격하면 개미 몸에 불이 붙어요 (다시 맞으면 불이 이어져요)
-  if (a.stalker && a.hp > 0 && time - (CAVE.slowSaid || 0) > 8) { CAVE.slowSaid = time; say('🐜 공격이 추격 개미를 늦췄다 — 지금 도망쳐라!', '#ffb080'); }
+  if (a.stalker && a.hp > 0 && time - (CAVE.slowSaid || 0) > 8) { CAVE.slowSaid = time; say('🐜 공격이 개미왕을 늦췄다 — 지금 몰아쳐라!', '#ffb080'); }
   else if (!wasBurn && a.hp > 0 && !CAVE.burnSaid) { CAVE.burnSaid = 1; say('🔥 개미가 불탄다! 계속 공격하면 쓰러져요', '#ffb070'); }
   const asc = a.king ? 3.1 : a.boss ? 2.3 : 1; burst(_t1.copy(a.p).add(_v.set(0, .7 * asc, 0)), a.boss ? 26 : 14, 4.5, 0xff8a1e, .5, -1.5); burst(_t1.copy(a.p).add(_v.set(0, .85 * asc, 0)), a.boss ? 14 : 8, 3, 0xffd23c, .45, -2.5);
   if (!wasBurn) { puff(_t1.copy(a.p).add(_v.set(0, 1 * asc, 0)), 1.7 * asc, 0xb34a08, .4, true); sfx.fire(); }
@@ -785,7 +796,7 @@ function caveNoise(r) { if (!CAVE.on) return; for (const a of CAVE.ants) if (a.h
 
 /* 🌍 스테이지 흐름: 보스전 → 동굴(편지 3장) → 마법문 → 다음 세계에 떨어짐 → 보스전 → 동굴 → 스테이지 클리어
    흡수 원리만: Dark Meadow(빛나는 길잡이 점·둘러보기·안내 목소리), Courier of the Dead(편지 단서·오래 있을수록 거칠어짐·피하기), Stray(드론 동료), voxelcraft MIT(빛 전파 느낌) */
-function stageBossDown(kind) { if (CAVE.on || story) return;   // 🌅아침 보스 → 🌙밤 여우 → 🌀산쪽 마법문+군사 30명 추격
+function stageBossDown(kind) { if (CAVE.on) return; STAGE.on = true;   // 🌅아침 보스 → 🌙밤 여우 → 🌀산쪽 마법문+군사 30명 추격
   if (kind !== 'fox') { if (STAGE.phase !== 'boss') return; STAGE.on = true; STAGE.phase = 'fox'; setNight();
     say('🌙 보스를 깼다 — 밤이 됐다! 어둠 속에서 여우가 온다', '#cfe0ff');
     const goFox = () => { if (STAGE.phase !== 'fox' || CAVE.on) return; if (boss) { setTimeout(goFox, 2000); return; } summonBoss(Date.now(), 'fox'); say('🦊 여우를 깨면 산쪽에 마법문이 열린다', '#ffb070'); };
@@ -796,8 +807,8 @@ function stageBossDown(kind) { if (CAVE.on || story) return;   // 🌅아침 보
 function stageCaveClear() { STAGE.caves++; STAGE.world++; STAGE.phase = 'legion'; setDay(); impact(3);   // ✨ 클리어 → 다음 스테이지 아침
   if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   P.pos.set(0, heightAt(0, 0) + 2, 0); P.vel.set(0, 0, 0); P.hp = Math.min(100, P.hp + 50); hudHp();
-  say(`✨ 스테이지 클리어! 다음 스테이지 ${STAGE.world} — 아침이다 🌅`, '#ffe08a'); try { LS.set('pots_stage_clear', '1'); } catch (_) {}
-  setTimeout(() => { if (!boss && !CAVE.on && STAGE.phase === 'legion') { spawnRivals(Math.min(4 + STAGE.world, 9)); say('🧙 아침의 마법사 군단이다 — 다 죽이면 보스가 온다', '#ffb070'); } }, 3000); }
+  say(`✨ 스테이지 클리어! 다음 ${STAGE.world}스테이지 아침 🌅 — 군단을 깨면 ${stageBossName()}이 온다`, '#ffe08a'); try { LS.set('pots_stage_clear', '1'); } catch (_) {}
+  setTimeout(() => { if (!boss && !CAVE.on && STAGE.phase === 'legion') { spawnRivals(Math.min(4 + STAGE.world, 9)); say(`🧙 ${STAGE.world}스테이지 아침의 마법사 군단이다 — 다 죽이면 ${stageBossName()}이 온다`, '#ffb070'); } }, 3000); }
 
 /* 🧙→👹→🧙🧙→🕳 순서 통합: 군단·보스 뒤 몰려오는 마법사, 동굴 추격자, 투명 은신, 미니맵 */
 function spawnHorde() { const n = 30; for (let i = 0; i < n; i++) setTimeout(() => { if (CAVE.on || STAGE.phase !== 'horde') return;   // 🧙 30명, 한꺼번에 만들지 않고 차례로 몰려와요 (프레임)
@@ -827,16 +838,15 @@ function setHeroGhost(on) { hero.traverse((o) => { if (o.isMesh && o.material) {
 function castStealth() { if (STAGE.stealth > 0 || STAGE.stealthCd > 0 || P.down > 0) { if (STAGE.stealthCd > 0) say(`👻 은신 ${Math.ceil(STAGE.stealthCd)}초`, '#aab'); return; }
   STAGE.stealth = 6; setHeroGhost(true); burst(_t1.copy(P.pos).add(_v.set(0, 1.2, 0)), 30, 5, 0x9fe8ff, .6, 0); say('👻 투명 은신 — 적이 못 본다 (공격하면 풀림)', '#bfe8ff'); }
 function endStealth() { if (STAGE.stealth <= 0) return; STAGE.stealth = 0; STAGE.stealthCd = 10; setHeroGhost(false); }
-function caveObjective() { if (!CAVE.on) return null;   // 다음 목표: 스테이지는 개미왕→마법문, 그 외는 편지→마법문
-  if (STAGE.on && CAVE.stalker && CAVE.stalker.hp > 0) return { p: CAVE.stalker.p, label: '👑 개미왕' };
-  if (!STAGE.on && STAGE.letters < 3 && CAVE.lettersAt) { let best = null, bd = 1e9; CAVE.lettersAt.forEach((c, k) => { if (!CAVE.letterMesh[k].visible) return; const d = Math.hypot(c.x - P.pos.x, c.z - P.pos.z); if (d < bd) { bd = d; best = c; } }); if (best) return { p: best, label: '✉️ 편지' }; }
+function caveObjective() { if (!CAVE.on) return null;   // 다음 목표: 큰 던전 개미왕 → 마법문 (편지 없음)
+  if (CAVE.stalker && CAVE.stalker.hp > 0) return { p: CAVE.arena ? CAVE.arena.c : CAVE.stalker.p, label: '👑 개미왕 던전' };
   return CAVE.gate ? { p: CAVE.gate.p, label: '🌀 마법문' } : null; }
 function updateFlow(dt) {   // 미니맵·목표·은신 타이머
   if (STAGE.stealth > 0) { STAGE.stealth -= dt; if (STAGE.stealth <= 0) endStealth(); } STAGE.stealthCd = Math.max(0, STAGE.stealthCd - dt);
   const sb = $('stealth'); if (sb) { const show = STAGE.phase === 'horde' || CAVE.on; sb.style.display = show ? 'flex' : 'none'; sb.style.opacity = STAGE.stealth > 0 ? 1 : STAGE.stealthCd > 0 ? .45 : .9; }
   const hb = $('hush'); if (hb) { hb.style.display = CAVE.on ? 'flex' : 'none'; hb.classList.toggle('on', !!CAVE.hush); }   // 🤫 숨죽이기 버튼은 동굴에서만
   if (!story) { const el = $('goal'), ph = STAGE.phase; el.style.display = started ? 'block' : 'none';
-    el.textContent = CAVE.on ? (() => { const o = caveObjective(); if (!o) return `🕳 편지 ${STAGE.letters}/3`; const dx = o.p.x - P.pos.x, dz = o.p.z - P.pos.z, dist = Math.round(Math.hypot(dx, dz)); let rel = Math.atan2(dx, -dz) + P.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); const arrow = ['⬆','↗','➡','↘','⬇','↙','⬅','↖'][(Math.round(rel / (Math.PI / 4)) + 8) % 8]; return `${arrow} ${o.label} ${dist}m · ${CAVE.hush ? '🤫 숨죽이는 중' : STAGE.on ? (CAVE.stalker && CAVE.stalker.hp > 0 ? '👑개미왕+🧙군사 조심' : '🌀마법문 개방!') : '🐜추격개미 조심'}`; })() : ph === 'legion' ? `🌅 아침 ${STAGE.world}스테이지 — 마법사 군단 남은 ${enemies.length}명 (다 죽이면 보스)` : ph === 'boss' ? '👹 보스를 깨라 (깨면 밤)' : ph === 'fox' ? '🦊 밤 — 여우를 깨라 (깨면 산쪽 마법문)' : ph === 'horde' ? `🧙 마법군사 ${enemies.length}명 추격! 🌀 산쪽 동굴문으로 탈출해라` : ''; if (!el.textContent) el.style.display = 'none'; }
+    el.textContent = CAVE.on ? (() => { const o = caveObjective(); if (!o) return `🕳 편지 ${STAGE.letters}/3`; const dx = o.p.x - P.pos.x, dz = o.p.z - P.pos.z, dist = Math.round(Math.hypot(dx, dz)); let rel = Math.atan2(dx, -dz) + P.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); const arrow = ['⬆','↗','➡','↘','⬇','↙','⬅','↖'][(Math.round(rel / (Math.PI / 4)) + 8) % 8]; return `${arrow} ${o.label} ${dist}m · ${CAVE.hush ? '🤫 숨죽이는 중' : STAGE.on ? (CAVE.stalker && CAVE.stalker.hp > 0 ? '👑던전 개미왕+🧙군사 조심' : '🌀마법문 개방!') : '🐜추격개미 조심'}`; })() : ph === 'legion' ? `🌅 ${STAGE.world}스테이지 아침 — 마법사 군단 남은 ${enemies.length}명 (다 죽이면 ${stageBossName()})` : ph === 'boss' ? `👹 ${STAGE.world}스테이지 보스 ${stageBossName()}을 깨라 (깨면 밤)` : ph === 'fox' ? '🦊 밤 — 여우를 깨라 (깨면 산쪽 마법문)' : ph === 'horde' ? `🧙 마법군사 ${enemies.length}명 추격! 🌀 산쪽 동굴문으로 탈출해라` : ''; if (!el.textContent) el.style.display = 'none'; }
   STAGE.mapT -= dt; if (STAGE.mapT > 0) return; STAGE.mapT = .06; const cv = $('minimap'); if (!cv) return;
   const show = started && (CAVE.on || STAGE.phase === 'horde' || STAGE.phase === 'legion' || STAGE.phase === 'fox'); cv.style.display = show ? 'block' : 'none'; if (!show) return;
   const big = !!STAGE.mapBig, S = big ? 430 : 132; if (cv.width !== S) { cv.width = S; cv.height = S; } cv.classList.toggle('big', big);   // 🗺 미니맵 클릭 = 확대 지도 토글
@@ -871,12 +881,13 @@ function updateFlow(dt) {   // 미니맵·목표·은신 타이머
   g.fillStyle = '#cfe8ff'; g.font = `bold ${Math.round(9 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('N', W/2, 11 * k + 2);   // 🧭 미니맵 위쪽은 늘 북쪽(-z)
   g.save(); g.translate(px, py); g.rotate(-P.yaw); g.fillStyle = 'rgba(160,220,255,.20)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 27 * k, -Math.PI/2 - .52, -Math.PI/2 + .52); g.closePath(); g.fill();   // 시야 부채꼴 = 지금 보는 방향
   g.fillStyle = '#fff'; g.strokeStyle = '#123'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -9 * k); g.lineTo(5.5 * k, 5.5 * k); g.lineTo(0, 3 * k); g.lineTo(-5.5 * k, 5.5 * k); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-function caveReset() { CAVE.burnSaid = 0; for (const a of CAVE.ants) { a.hp = STAGE.on ? (a.king ? 48 : 0) : a.stalker ? 30 : a.boss ? 16 : 3; a.st = 'patrol'; a.slow = 0; a.burn = 0; a.burnT = 0; a.smokeT = 0; a.scared = 0; a.lost = 0; a.p.copy(a.home); a.v.set(0, 0, 0); if (a.stalker) { a.path = []; a.pi = 0; a.repath = 0; } } for (const n of CAVE.nests) { n.used = !!STAGE.on; n.g.visible = !STAGE.on; n.g.children.forEach((m) => m.scale.set(1, 1.3, 1)); }
+function caveReset() { CAVE.burnSaid = 0; for (const a of CAVE.ants) { a.hp = a.king ? 48 + (STAGE.world - 1) * 16 : 0; a.st = 'patrol'; a.slow = 0; a.burn = 0; a.burnT = 0; a.smokeT = 0; a.scared = 0; a.lost = 0; a.p.copy(a.home); a.v.set(0, 0, 0); if (a.stalker) { a.path = []; a.pi = 0; a.repath = 0; } } for (const n of CAVE.nests) { n.used = true; n.g.visible = false; n.g.children.forEach((m) => m.scale.set(1, 1.3, 1)); }
   if (!CAVE.letterMesh) { CAVE.letterMesh = []; for (let k = 0; k < 3; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(2.2); CAVE.g.add(sp); CAVE.letterMesh.push(sp); } }
   const rooms = []; for (let i = 2; i < CAVE.N - 2; i++) for (let j = 2; j < CAVE.N - 2; j++) if (!CAVE.grid[i * CAVE.N + j] && Math.hypot(i - 1, j - 1) > 6) rooms.push([i, j]);
-  CAVE.lettersAt = []; for (let k = 0; k < 3 && rooms.length; k++) { const [i, j] = rooms.splice(Math.random() * rooms.length | 0, 1)[0]; const c = caveC(i, j); CAVE.lettersAt.push(c); CAVE.letterMesh[k].position.set(c.x, 1.4, c.z); CAVE.letterMesh[k].visible = !STAGE.on; } }
+  CAVE.lettersAt = []; for (let k = 0; k < 3 && rooms.length; k++) { const [i, j] = rooms.splice(Math.random() * rooms.length | 0, 1)[0]; const c = caveC(i, j); CAVE.lettersAt.push(c); CAVE.letterMesh[k].position.set(c.x, 1.4, c.z); CAVE.letterMesh[k].visible = false; } }
 const LETTER_LINES = ['✉️ 편지: \"빛나는 버섯을 따라가면 문이 보인다\"', '✉️ 편지: \"개미는 등불을 정면으로 비추면 움찔한다\"', '✉️ 편지: \"오래 머물수록 동굴이 거칠어진다. 서둘러라\"'];
-function caveLetters(dt) { if (STAGE.on || !CAVE.lettersAt) return; CAVE.lettersAt.forEach((c, k) => { const m = CAVE.letterMesh[k]; if (!m.visible) return; m.position.y = 1.4 + Math.sin(time * 3 + k * 2) * .25;
+function caveLetters(dt) { return;   // 편지 모드는 통합 전개에서 제거 — 개미왕만 남겨요
+  if (!CAVE.lettersAt) return; CAVE.lettersAt.forEach((c, k) => { const m = CAVE.letterMesh[k]; if (!m.visible) return; m.position.y = 1.4 + Math.sin(time * 3 + k * 2) * .25;
   if (Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 1.8) { m.visible = false; STAGE.letters++; burst(_t1.copy(c).setY(1.4), 40, 6, 0xffe9a8, .7); say(`${LETTER_LINES[k]} (${STAGE.letters}/3)`, '#ffe9a8'); if (STAGE.letters >= 3) say('🌀 편지를 다 모았다 — 마법문이 열렸다!', '#e0c8ff'); } }); }
 function updateDrone(dt) { if (!STAGE.on && !CAVE.on) { if (STAGE.drone) STAGE.drone.visible = false; return; }
   if (!STAGE.drone) { const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a94a8, roughness: .35, metalness: .7 })); g.add(body);
@@ -886,9 +897,9 @@ function updateDrone(dt) { if (!STAGE.on && !CAVE.on) { if (STAGE.drone) STAGE.d
   if (tgt && Math.random() < (CAVE.on ? .09 : .02)) spark(_t2.copy(d.position), _v.copy(tgt).sub(d.position).setY(0).normalize().multiplyScalar(7), 0x7ae8ff, .5, 0);   // 길잡이 빛 점
   d.position.lerp(want, Math.min(1, dt * 3.2)); if (tgt) d.lookAt(_t2.copy(tgt).setY(d.position.y)); }
 function updateCave(dt) {
-  if (!TINY.on && !STAGE.on) return; updateDrone(dt); if (CAVE.on) { STAGE.t += dt; caveLetters(dt); updatePursuers(dt); }
+  STAGE.on = true; updateDrone(dt); if (CAVE.on) { STAGE.t += dt; caveLetters(dt); updatePursuers(dt); }
   if (!CAVE.on) {   // 지상: 동굴 입구 (스테이지에서는 여우를 깬 뒤 산쪽에 마법문으로 열려요)
-    if (STAGE.on && STAGE.phase !== 'horde' && !TINY.on) return;
+    if (STAGE.phase !== 'horde') return;
     if (!CAVE.hole) { let p = null;
       if (STAGE.on) { let bh = -1e9; for (let k = 0; k < 72; k++) { const a = k / 72 * 6.283, r = 122 + (k % 3) * 6, x = Math.cos(a) * r, z = Math.sin(a) * r, h = heightAt(x, z);   // ⛰️ 산쪽: 맵 가장자리 높은 곳
           if (h > bh && h > WATER + 2 && !buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 3 && Math.abs(b.position.z - z) < b.userData.d / 2 + 3)) { bh = h; p = new THREE.Vector3(x, h, z); } } }
@@ -898,7 +909,7 @@ function updateCave(dt) {
       const rim = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softTex, color: 0xb08aff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); rim.position.y = .08; hg.add(rim);
       const pil = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 40, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xb08aff, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); pil.position.y = 20; hg.add(pil);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, .22, 8, 36), new THREE.MeshBasicMaterial({ color: 0xb08aff })); ring.position.y = 2.6; hg.add(ring);   // 🌀 마법문 고리
-      hg.position.copy(p); hg.rotation.y = Math.atan2(-p.x, -p.z); scene.add(hg); CAVE.hole = { g: hg, p, rim, ring }; say(STAGE.on ? '🌀 산쪽 마법문·동굴 입구가 열렸다 — 보랏빛 기둥·미니맵을 따라 탈출해라!' : '🕳 보랏빛 기둥 아래 동굴 입구 — 들어가서 미니맵 따라 끝의 문으로!', '#cfb8ff'); }
+      hg.position.copy(p); hg.rotation.y = Math.atan2(-p.x, -p.z); scene.add(hg); CAVE.hole = { g: hg, p, rim, ring }; say('🌀 산쪽 마법문·동굴 입구가 열렸다 — 보랏빛 기둥·미니맵을 따라 탈출해라!', '#cfb8ff'); }
     CAVE.hole.rim.material.opacity = .6 + Math.sin(time * 4) * .3; if (CAVE.hole.ring) CAVE.hole.ring.rotation.z += dt * 1.5;
     if (Math.hypot(P.pos.x - CAVE.hole.p.x, P.pos.z - CAVE.hole.p.z) < 1.4 && P.pos.y - CAVE.hole.p.y < 1.5 && !SW.on) caveEnter();
     return; }
@@ -913,18 +924,20 @@ function updateCave(dt) {
   { const st = CAVE.stalker; if (st && st.hp > 0) { const dx = st.p.x - P.pos.x, dz = st.p.z - P.pos.z, d = Math.hypot(dx, dz), pan = d > .1 ? (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / d : 0, vol = clamp(1 - d / 58, 0, 1);
       CAVE.antSndT -= dt; if (CAVE.antSndT <= 0) { CAVE.antSndT = clamp(d / 20, .34, 1.5); if (vol > .03) sfx.antStep(pan, .04 + vol * vol * .5); }   // 가까울수록 자주·크게, 좌우로 들려요
       CAVE.antCryT -= dt; if (CAVE.antCryT <= 0) { CAVE.antCryT = d < 18 ? rnd(3.5, 6) : rnd(7, 11); if (vol > .05) sfx.antCry(pan, .03 + vol * .16); } } }
-  // 둥지
+  if (CAVE.arena && CAVE.arena.ring) { CAVE.arena.ring.material.opacity = .35 + Math.sin(time * 3) * .18;
+    if (!CAVE.arenaSaid && CAVE.stalker && CAVE.stalker.hp > 0 && Math.hypot(P.pos.x - CAVE.arena.c.x, P.pos.z - CAVE.arena.c.z) < CAVE.arena.r + 4) { CAVE.arenaSaid = 1; impact(2); shake = Math.max(shake, .5); say('👑 큰 던전 — 개미왕이다! 이 안에서 싸워 쓰러뜨리면 🌀마법문이 개방돼요', '#ffb070'); } }
+  // 둥지 (통합 전개에서는 숨김)
   for (const n of CAVE.nests) if (!n.used && Math.hypot(P.pos.x - n.p.x, P.pos.z - n.p.z) < 1.6) { n.used = true; n.g.children.forEach((m) => m.scale.multiplyScalar(.4)); swarmAlarm(_t1.copy(n.p)); }
   // 마법문
-  { const G = CAVE.gate, kingAlive = STAGE.on && CAVE.stalker && CAVE.stalker.hp > 0; G.sw.rotation.z += dt * 1.5; if (kingAlive && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 2.2 && time - (CAVE.gateSaid || 0) > 4) { CAVE.gateSaid = time; say('🌀 마법문은 👑개미왕을 쓰러뜨려야 개방돼요', '#cfb8ff'); } if (!CAVE.done && (STAGE.on ? !kingAlive : STAGE.letters >= 3) && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
+  { const G = CAVE.gate, kingAlive = CAVE.stalker && CAVE.stalker.hp > 0; G.sw.rotation.z += dt * 1.5; if (kingAlive && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 2.2 && time - (CAVE.gateSaid || 0) > 4) { CAVE.gateSaid = time; say('🌀 마법문은 👑개미왕을 쓰러뜨려야 개방돼요', '#cfb8ff'); } if (!CAVE.done && !kingAlive && Math.hypot(P.pos.x - G.p.x, P.pos.z - G.p.z) < 1.8) { CAVE.done = true; burst(_t1.copy(G.p).add(_v.set(0, 2, 0)), 120, 14, 0xc8a8ff, 1); setTimeout(() => caveExit(true), 900); } }
   // 개미
   const hid = caveHidden(), me = _t2.copy(P.pos).add(_v.set(0, .5, 0)); let nB = 0, nL = 0; const ea = CAVE.antE.geometry.attributes.position.array; let ne = 0;
   for (const a of CAVE.ants) { if (a.hp <= 0) continue; a.t += dt; a.scared = Math.max(0, a.scared - dt); a.slow = Math.max(0, (a.slow || 0) - dt); a.bite -= dt;
-    const d = a.p.distanceTo(P.pos), fwd = _v3.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)), pSpd = Math.hypot(P.vel.x, P.vel.z), quiet = pSpd < 1.6 && P.dash <= 0, seeR = (a.king ? 20 : a.stalker ? 16 : a.boss ? 14 : lit ? 11 : 4.5) * (CAVE.hush && P.dash <= 0 ? .38 : quiet && !lit ? .45 : 1), see = !hid && STAGE.stealth <= 0 && d < seeR && _v.copy(P.pos).sub(a.p).setY(0).normalize().dot(fwd) > .25 && caveLOS(a.p, me);   // 앞쪽만 봐요 — 가만히·어둡게 있으면 못 보고 지나가요
+    const d = a.p.distanceTo(P.pos), fwd = _v3.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)), pSpd = Math.hypot(P.vel.x, P.vel.z), quiet = pSpd < 1.6 && P.dash <= 0, seeR = (a.king ? (CAVE.arena && Math.hypot(P.pos.x - CAVE.arena.c.x, P.pos.z - CAVE.arena.c.z) < CAVE.arena.r + 6 ? 24 : 0) : a.boss ? 14 : lit ? 11 : 4.5) * (CAVE.hush && P.dash <= 0 ? .38 : quiet && !lit ? .45 : 1), see = !hid && STAGE.stealth <= 0 && d < seeR && _v.copy(P.pos).sub(a.p).setY(0).normalize().dot(fwd) > .25 && caveLOS(a.p, me) || (a.king && !hid && STAGE.stealth <= 0 && CAVE.arena && Math.hypot(P.pos.x - CAVE.arena.c.x, P.pos.z - CAVE.arena.c.z) < CAVE.arena.r + 4);   // 앞쪽만 봐요 — 가만히·어둡게 있으면 못 보고 지나가요
     if (a.burn > 0) { a.burn -= dt; if (d < 40) { const asc0 = a.king ? 3.1 : a.boss ? 2.3 : 1; a.burnT = (a.burnT || 0) + dt * (isTouch ? 15 : 24) * (a.boss ? 1.5 : 1);   // 🔥 불타는 동안 몸(머리·가슴·배)에서 불꽃이 계속 올라요 — 기존 불티·연기 풀 재사용, 새 파일 0
         while (a.burnT >= 1) { a.burnT--; const al = rnd(-.85, .85) * asc0, sd = rnd(-.32, .32) * asc0; spark(_t1.set(a.p.x + Math.sin(a.yaw) * al + Math.cos(a.yaw) * sd, a.p.y + rnd(.45, .95) * asc0, a.p.z + Math.cos(a.yaw) * al - Math.sin(a.yaw) * sd), _v.set(rnd(-.5, .5) + a.v.x * .25, rnd(1.9, 3.4) * (a.boss ? 1.35 : 1), rnd(-.5, .5) + a.v.z * .25), [0xffd23c, 0xff8a1e, 0xff4d00, 0xffe9a8][Math.random() * 4 | 0], rnd(.4, .75), -2.6); }
         a.smokeT = (a.smokeT || 0) - dt; if (a.smokeT <= 0) { a.smokeT = a.boss ? .2 : .32; puff(_t1.copy(a.p).add(_v.set(0, .95 * asc0, 0)), 1.55 * asc0, 0xb34a08, .38, true); puff(_t1.copy(a.p).add(_v.set(0, 1.35 * asc0, 0)), 1.15 * asc0, 0x2e2622, 1.15); } } }
-    if (see) { if (a.st !== 'chase' && time - (CAVE.said || 0) > 3) { CAVE.said = time; say(a.stalker ? '🐜 추격 개미가 너를 봤다! 공격·등불로 늦추고 도망쳐라' : '🐜 개미가 너를 봤다!', '#ffb080'); } a.st = 'chase'; a.last.copy(P.pos); a.lost = 0; }
+    if (see) { if (a.st !== 'chase' && time - (CAVE.said || 0) > 3) { CAVE.said = time; say('👑 개미왕이 너를 봤다! 던전 안에서 싸워라 — 공격·등불로 늦출 수 있어요', '#ffb080'); } a.st = 'chase'; a.last.copy(P.pos); a.lost = 0; }
     else if (a.st === 'chase' && !a.stalker) { a.lost += dt; if (a.lost > .7) a.st = 'search'; }   // 일반 개미는 금방 놓쳐요
     if (a.st === 'search') { a.lost += dt; if (a.lost > (a.stalker ? 999 : 4)) a.st = 'patrol'; }
     if (lit && d < 8.5 && _v.copy(a.p).sub(P.pos).setY(0).normalize().dot(_t1.copy(aimDir()).setY(0).normalize()) > .75) { a.scared = Math.max(a.scared, a.stalker ? 1.7 : 1.1); if (a.stalker && time - (CAVE.lampSaid || 0) > 8) { CAVE.lampSaid = time; say('🏮 등불에 추격 개미가 교란됐다 — 지금 달아나라!', '#ffd98a'); } }   // 등불을 정면으로 비추면 움찔·교란
@@ -932,10 +945,10 @@ function updateCave(dt) {
     else if (a.stalker && (a.st === 'chase' || a.st === 'search')) { a.repath -= dt; if (a.repath <= 0) { a.repath = 1.4; a.path = cavePath(a.p, see || d < 12 ? P.pos : a.last); a.pi = 1; } tgt = (a.path && a.path[a.pi]) || a.last; if (a.path && a.path[a.pi] && Math.hypot(tgt.x - a.p.x, tgt.z - a.p.z) < .8) a.pi++; spd = d > 38 ? 4.9 : 4.05; }   // 추격 개미: 느리지만 길 따라 끝까지 (멀면 살짝 따라잡기)
     else if (a.st === 'chase') { tgt = P.pos; spd = (a.boss ? 3.6 : 4.4) + Math.min(1, STAGE.t / 90); }   // 개미 전체 느리게, 오래 있을수록 조금만 거칠어짐
     else if (a.st === 'search') { tgt = _t1.copy(a.last).add(_v.set(Math.cos(a.t) * 2.5, 0, Math.sin(a.t) * 2.5)); spd = 2.8; }
-    else { if (a.t > a.wt) { a.wt = a.t + rnd(3, 7); a.wp = a.home.clone().add(_v.set(rnd(-9, 9), 0, rnd(-9, 9))); } tgt = a.wp || a.home; spd = 1.4; }   // 순찰은 느릿느릿 — 못 보고 지나가기도 해요
+    else { if (a.t > a.wt) { a.wt = a.t + rnd(3, 7); const wr = a.king ? CAVE.arena.r * .55 : 9; a.wp = a.home.clone().add(_v.set(rnd(-wr, wr), 0, rnd(-wr, wr))); } tgt = a.wp || a.home; spd = a.king ? 1.8 : 1.4; }   // 순찰은 느릿느릿 — 못 보고 지나가기도 해요
     if (a.slow > 0) spd *= .32;   // 공격 맞으면 속도만 확 늦어져요
     const want = _v.copy(tgt).sub(a.p).setY(0), wl = want.length(); if (wl > .3) { want.multiplyScalar(spd / wl); a.v.lerp(want, Math.min(1, dt * 4)); } else a.v.multiplyScalar(.8);
-    let nx = a.p.x + a.v.x * dt, nz = a.p.z + a.v.z * dt; if (caveSolid(nx, a.p.z)) { nx = a.p.x; a.v.x *= -.3; } if (caveSolid(a.p.x, nz)) { nz = a.p.z; a.v.z *= -.3; } a.p.x = nx; a.p.z = nz; a.p.y = caveH(a.p.x, a.p.z);
+    let nx = a.p.x + a.v.x * dt, nz = a.p.z + a.v.z * dt; if (caveSolid(nx, a.p.z)) { nx = a.p.x; a.v.x *= -.3; } if (caveSolid(a.p.x, nz)) { nz = a.p.z; a.v.z *= -.3; } a.p.x = nx; a.p.z = nz; if (a.king && CAVE.arena) { const dx = a.p.x - CAVE.arena.c.x, dz = a.p.z - CAVE.arena.c.z, dl = Math.hypot(dx, dz), mx = CAVE.arena.r - 1.5; if (dl > mx) { a.p.x = CAVE.arena.c.x + dx / dl * mx; a.p.z = CAVE.arena.c.z + dz / dl * mx; } } a.p.y = caveH(a.p.x, a.p.z);
     const sp = Math.hypot(a.v.x, a.v.z); if (sp > .3) { let dy = Math.atan2(a.v.x, a.v.z) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += clamp(dy, -6 * dt, 6 * dt); }
     if (a.st === 'chase' && d < (a.king ? 3.1 : a.boss ? 2.2 : 1.2) && a.bite <= 0 && !climb.cling) { a.bite = .8; hurtPlayer(a.king ? 18 : a.boss ? 14 : 6, _v.copy(P.pos).sub(a.p).setY(0).normalize(), a.boss ? .38 : .24); if (a.boss) say(a.king ? '👑 개미왕이 물었다! 도망치거나 숨거나 집중 공격!' : '👑 개미보스가 물었다! 도망치거나 숨거나 집중 공격!', '#ffb070'); }
     const bob = Math.abs(Math.sin(a.t * sp * 2.2)) * .05, asc = a.king ? 3.1 : a.boss ? 2.3 : 1, bi = nB; _ce.set(0, a.yaw, 0); _cq.setFromEuler(_ce); _cs.set(asc, asc, asc); CAVE.antB.setMatrixAt(nB++, _cm.compose(_t1.copy(a.p).setY(a.p.y + bob), _cq, _cs));
@@ -1110,7 +1123,7 @@ function clashBoltsLine(o, dir, len, R) { for (let i = bolts.length - 1; i >= 0;
   for (const e of enemies) { if (!e.cast || e.cast.fired) continue; const rel = _v.copy(e.cast.circ.position).sub(o), al = rel.dot(dir); if (al > 0 && al < len && rel.addScaledVector(dir, -al).length() < R + 2) cancelCast(e, true); }
   for (const c of [...bossCasts]) { const rel = _v.copy(c.from).sub(o), al = rel.dot(dir); if (al > 0 && al < len + 40 && rel.addScaledVector(dir, -al).length() < R + 16) c.cancel(); } }
 function updateEnemies(dt, t) {
-  if (!enemies.length && !boss && !story && !CAVE.on && STAGE.phase === 'legion') { waveT += dt; if (waveT > 1.2) { waveT = 0; STAGE.phase = 'boss'; say('🌅 아침의 군단을 모두 쓰러뜨렸다… 하늘이 흔들린다', '#ffb070'); summonBoss(Date.now(), 'golem'); } }
+  if (!enemies.length && !boss && !CAVE.on && STAGE.phase === 'legion') { waveT += dt; if (waveT > 1.2) { waveT = 0; STAGE.phase = 'boss'; say(`🌅 아침의 군단을 모두 쓰러뜨렸다… ${STAGE.world}스테이지 보스 ${stageBossName()}이 온다`, '#ffb070'); summonBoss(Date.now(), stageBossKind()); } }
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     if (e.fly) {   // 날아가는 중: 건물·땅에 부딪혀 지형을 부숴요
@@ -1944,7 +1957,7 @@ function skyShards(B) {   // 깨진 하늘 조각이 쏟아져요
     B.shards.push({ m, v: new THREE.Vector3(Math.cos(a) * rnd(3, 10), rnd(-2, 2), Math.sin(a) * rnd(3, 10)), w: new THREE.Vector3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2)) }); }
 }
 function bossHP() { if (!boss) return 0; let d = boss.dmg; for (const pr of others) { const b = pr.presence && pr.presence.boss; if (b && b.id === boss.id) d += clamp(+b.dmg || 0, 0, BOSS_MAX); } return Math.max(0, BOSS_MAX - d); }
-function bossHud() { if (!boss) return; $('bossfill').style.width = (bossHP() / BOSS_MAX * 100).toFixed(1) + '%'; $('bossname').textContent = boss.kind === 'fox' ? '🦊 거울 숲의 구미호' : boss.kind === 'mech' ? '🤖 기계 거신' : '☀️ 태양 거신'; }
+function bossHud() { if (!boss) return; $('bossfill').style.width = (bossHP() / BOSS_MAX * 100).toFixed(1) + '%'; $('bossname').textContent = boss.kind === 'fox' ? '🦊 거울 숲의 구미호' : boss.kind === 'mech' ? '🤖 기계왕' : '☀️ 태양 거신'; }
 /* 마왕 타격감: 맞은 자리가 파이고(구멍) 베이고(칼자국), 바위 조각이 떨어지고, 몸이 번쩍·흔들리고, 피해 숫자·진동 */
 const woundGeoH = new THREE.DodecahedronGeometry(1, 0), woundMat = new THREE.MeshBasicMaterial({ color: 0x060203, fog: false }), woundLava = new THREE.MeshBasicMaterial({ color: 0xff4a10, fog: false }), _tw = new THREE.Vector3();
 const dmgEls = []; for (let i = 0; i < 10; i++) { const d = document.createElement('div'); d.className = 'dmg'; document.body.appendChild(d); dmgEls.push({ el: d, t: 9, p: new THREE.Vector3() }); } let dmgHead = 0;
@@ -2005,7 +2018,7 @@ function bossBlast(at, R, power) {
 }
 function endAtk() { if (boss && boss.atk && boss.atk.end) boss.atk.end(); if (boss) boss.atk = null; }
 function bossTransform() { endAtk(); boss.phase = 'transform'; boss.t = 0; boss.form2 = true; impact(5); slowmo = .5; shake = 2.4; sfx.boom(2); screenShatter(); say('💀 마왕의 껍질이 깨진다 — 2형태!', '#ff9070'); bossHud(); }
-function bossDie() { if (!boss || boss.phase === 'die') return; endAtk(); boss.phase = 'die'; boss.t = 0; impact(5); slowmo = .7; hitstop = .15; shake = 2.5; sfx.boom(2); screenShatter(); say(boss.kind === 'fox' ? '🦊 구미호 토벌!' : boss.kind === 'mech' ? '🤖 기계 거신 파괴!' : '👑 마왕 토벌!', '#ffe08a');
+function bossDie() { if (!boss || boss.phase === 'die') return; endAtk(); boss.phase = 'die'; boss.t = 0; impact(5); slowmo = .7; hitstop = .15; shake = 2.5; sfx.boom(2); screenShatter(); say(boss.kind === 'fox' ? '🦊 구미호 토벌!' : boss.kind === 'mech' ? '🤖 기계왕 파괴!' : '👑 마왕 토벌!', '#ffe08a');
   stageBossDown(boss.kind); if (boss.kind === 'fox' && LS.get('pots_mirror') !== '1') { LS.set('pots_mirror', '1'); markLocks(); setTimeout(() => say('🪞 새 스킬 「거울복사」 — 맞는 순간 쓰면 공격을 그대로 돌려줘요', '#bfe8ff'), 1800); } }
 function removeBoss(next = false) { if (!boss) return; if (boss.fx) foxCleanup(boss); hostileOrbs.forEach((O) => scene.remove(O.m)); hostileOrbs.length = 0; $('nova').style.opacity = 0; sunMat.uniforms.uCol.value = 0; if (next && story) { story.bossDown = true; next = false; } if (MECH) scene.remove(MECH); if (next && (!STAGE.on || STAGE.phase === 'legion')) setTimeout(() => { if (!boss) { spawnRivals(5); say('👀 새 마법사들이 도시에 숨어들었어요', '#ffb070'); } }, 4000); endAtk(); scene.remove(boss.g); if (GIANT) scene.remove(GIANT); killTear(boss.tear); boss.shards.forEach((s) => scene.remove(s.m)); boss = null; $('bossbar').style.display = 'none'; }
 function updateBoss(dt) {
@@ -2584,7 +2597,7 @@ function cast(key, src = '') {
 
 /* ---------- 입력: 키보드·마우스 (좌클릭 짧게 = 빔, 길게 = 기 모아 대폭발) ---------- */
 const keys = {}; let started = false;
-$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; setTimeout(() => { const rq = new URLSearchParams(location.search).get('room'); if (rq && !room) { joinRoom(rq); return; } if (mode === 'story') storyBegin(0); else if (mode === 'cont') storyBegin(+LS.get('pots_story') || 0); { const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); if (lab === 'tiny' || CFG.gm === 'tiny') setTiny(true); else if (CFG.gm === 'night') setNight(); } }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });
+$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; STAGE.on = true; STAGE.phase = 'legion'; setTimeout(() => { const rq = new URLSearchParams(location.search).get('room'); if (rq && !room) { joinRoom(rq); return; } const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); say(`🌅 ${STAGE.world}스테이지 아침 — 마법사 군단을 다 죽이면 ${stageBossName()}이 온다`, '#ffb070'); }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });   // 모든 모드 통합: 기본→밤→동굴탐험 한 흐름만
 const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'aptdrop', Digit5: 'sinkhole', Digit6: 'domain', Digit7: 'barrier', Digit8: 'cleave', Digit9: 'thunder', Digit0: 'wind', KeyT: 'thunder', KeyG: 'wind', KeyE: 'earth', KeyM: 'mirror' };
 let kdT = 0, kdC = '';
 addEventListener('keydown', (e) => { keys[e.code] = true; if (!started || e.repeat) return;
@@ -2994,11 +3007,11 @@ function setupSettings() {
   $('updchk').onclick = () => { $('updst').textContent = '확인 중…'; checkUpdate(true); };
   $('updgo').onclick = () => { $('updst').textContent = '패치 적용 중…'; const q = new URLSearchParams(location.search); q.set('v', newVer || Date.now()); location.search = q.toString(); };
   document.querySelectorAll('#setp [data-q]').forEach((b) => (b.onclick = () => { CFG.q = b.dataset.q; saveCfg(); applyQuality(); syncSet(); }));
-  document.querySelectorAll('#setp [data-gm]').forEach((b) => (b.onclick = () => { if (b.dataset.gm === (CFG.gm || 'base')) return; CFG.gm = b.dataset.gm; saveCfg(); syncSet(); say('모드를 바꿔 다시 시작해요…', '#ffe08a'); setTimeout(() => location.reload(), 700); }));   /* 🌙 밤 · 🐾 작아진 마법사(3장 시험판) */
+  document.querySelectorAll('#setp [data-gm]').forEach((b) => (b.onclick = () => say('🌅 모든 모드 통합 — 기본→밤→동굴탐험 한 흐름이에요', '#ffe08a')));
   $('setmute').onclick = () => { CFG.mute = !CFG.mute; saveCfg(); syncSet(); };
   $('setvib').onclick = () => { CFG.vib = !CFG.vib; saveCfg(); syncSet(); if (CFG.vib) try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} };
   $('setsens').oninput = (e) => { CFG.sens = clamp(+e.target.value || 1, .4, 2); saveCfg(); $('sensv').textContent = CFG.sens.toFixed(1); };
-  let storyArm = 0; $('setstory').onclick = () => { const b = $('setstory'); if (Date.now() - storyArm > 3000) { storyArm = Date.now(); b.dataset.t = b.dataset.t || b.textContent; b.textContent = '정말요? 한 번 더 누르면 처음부터'; setTimeout(() => { if (b.dataset.t) b.textContent = b.dataset.t; }, 3000); return; } storyArm = 0; b.textContent = b.dataset.t || b.textContent;   /* 앱에서는 확인 팝업이 안 떠서 두 번 누르기로 확인해요 */ LS.set('pots_story', '0'); $('setp').style.display = 'none'; storyBegin(0); };
+  $('setstory').onclick = () => { $('setp').style.display = 'none'; reset(); say('🌅 통합 스테이지 처음부터 — 1스테이지 아침이다', '#ffe08a'); };
   checkUpdate(false); setInterval(() => checkUpdate(false), 5 * 60 * 1000);   // 5분마다 새 패치 확인
 }
 
@@ -3350,7 +3363,7 @@ let sealFlash = null;
 function reset() {
   chunks.length = 0; puffs.forEach((p) => (p.m.visible = false)); clearEnemies();
   { const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; normalsDirty = true; }
-  removeBoss(); bossAuto = 0; setDay(); STAGE.on = false; STAGE.world = 1; STAGE.caves = 0; STAGE.phase = 'legion'; STAGE.letters = 0; clearPursuers(); endStealth(); STAGE.stealthCd = 0; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; } P.hp = 100; P.down = 0; hudHp(); makeCity(); plantTrees(); spawnRivals(5); P.pos.set(0, 3, 0); P.vel.set(0, 0, 0); P.knock = 0; for (const p of trailPts) p.copy(P.pos);
+  removeBoss(); bossAuto = 0; setDay(); if (TINY.on) setTiny(false); STAGE.on = true; STAGE.world = 1; STAGE.caves = 0; STAGE.phase = 'legion'; STAGE.letters = 0; clearPursuers(); endStealth(); STAGE.stealthCd = 0; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; } P.hp = 100; P.down = 0; hudHp(); makeCity(); plantTrees(); spawnRivals(5); P.pos.set(0, 3, 0); P.vel.set(0, 0, 0); P.knock = 0; for (const p of trailPts) p.copy(P.pos);
 }
 let domainAmt = 0;
 const UW = { on: false, c: new THREE.Color(), n: 110, f: 470 };
@@ -3505,5 +3518,5 @@ tick();
 // 디버그·테스트용
 setupInviteUi(); setupSettings(); if (CFG.q === 'low') applyQuality();
 $('story').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); storyNext(); });
-{ const c = +LS.get('pots_story') || 0; if (c > 0 && $('contb')) { $('contb').style.display = 'block'; $('contb').textContent = `▶ 이어하기 — ${STORY[c].title}`; } }
-window.__sb = { BT, BTlast, bossSense, THREE, forceLod: () => { foeT = 0; updateFoeLod(0); }, FOES, renderer, composer, scene, caveC, CAVE, caveEnter, caveExit, STAGE, stageBossDown, stageCaveClear, spawnHorde, setNight, setDay, spawnPursuer, caveWallBreak, antHurt, castStealth, updateFlow, SW, swarmAlarm, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };
+{ if ($('contb')) $('contb').style.display = 'none'; }   // 통합 모드라 스토리 이어하기 없음
+window.__sb = { BT, BTlast, bossSense, THREE, forceLod: () => { foeT = 0; updateFoeLod(0); }, FOES, renderer, composer, scene, caveC, CAVE, caveEnter, caveExit, STAGE, stageBossKind, stageBossName, stageBossDown, stageCaveClear, spawnHorde, setNight, setDay, spawnPursuer, caveWallBreak, antHurt, castStealth, updateFlow, SW, swarmAlarm, heightAt, castWarp, climbGo, climb, warp: () => warp, setTiny, TINY, spawnRivalAt, fallK, rubble, underRubble, hurtPlayer, held, refl: () => refl, hero, foxMirror, foxPounce, bossHit, cast, storyBegin, decoy: () => decoy, IK, heroRig: () => hero.userData.rig, crater: (a, r, d) => crater(new THREE.Vector3(...a), r, d, true), shatterNear: (x, z) => { let b = null, bd = 1e9; for (const q of buildings) { const d = Math.hypot(q.position.x - x, q.position.z - z); if (d < bd) { bd = d; b = q; } } if (b) shatter(b, b.position.clone().add(new THREE.Vector3(0, b.userData.h * .2, b.userData.d / 2)), 40); return b && b.userData.type; }, camRoll: () => camRollV, handProcess, skyQ: () => skyQuakeT, isPinch, handCutStart, AIM, handCut, charge, held, handCam, classifyHand, handGesture, handHold, handCamStart, skc, cd, curSk: () => curSkill, slashWinOn: () => !!slashWin, grab: () => { if (boss) { boss.atk && boss.atk.end && boss.atk.end(); boss.atk = bossGrab(boss); } }, hunt: () => boss && bossBlocker(boss), supportH, castDomain: () => castDomain(), hurt: (n) => hurtPlayer(n), orbs: hostileOrbs, sunThrow: () => { if (boss) boss.atk = bossSunThrow(boss); }, nova: () => boss && bossNova(boss), orbHit, acr: () => ACR, story: () => story, storyNext, storyBegin, MECH: () => MECH, boss: () => boss, enemies, bossHit, AIM, slashDraw, buildings, scope: () => scope, skc, skillChargeStart, skillChargeEnd, chargeStart, chargeEnd, summonBoss, toggleFP, kon: () => KON, skull: () => SKULL, cam: camera, cast, reset, P, started: () => started, start: () => { started = true; $('start')?.remove(); } };

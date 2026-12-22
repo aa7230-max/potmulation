@@ -100,17 +100,17 @@ body.hand #seal{display:block}
 <button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><button id="stealth">👻<small>은신</small></button><button id="hush" title="꾹 누르면 숨죽이기">🤫<small>숨죽이기</small></button><canvas id="minimap" width="132" height="132" title="누르면 확대 지도 — 🌀 탈출 마법문 한 지점 표시"></canvas><div id="wheel"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
-<div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>버튼 · 음성 · 손 그리기로 마법을 써요<br>졸트라크를 길게 누르면 대폭발 · 베기는 누르고 1초 안에 화면에 그어요</p>
-<button class="mode" data-mode="story">📖 스토리 모드</button><button class="mode" id="contb" data-mode="cont" style="display:none">▶ 이어하기</button><button class="mode" data-mode="free">⚔️ 자유 모드</button></div>
+<div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>모든 모드 통합: 🌅아침 군단→보스→🌙밤 여우불→🕳동굴탐험 개미왕 던전→🌀마법문 클리어<br>1스테이지 ☀️태양거신 · 2스테이지 🤖기계왕 · 졸트라크를 길게 누르면 대폭발</p>
+<button class="mode" data-mode="integrated">🌅 통합 스테이지 시작</button></div>
 <div id="story"><div id="stt"></div><div id="stl"></div><div id="stp"></div><small>탭해서 계속</small></div><div id="goal"></div><div id="nova" style="position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3;transition:background .4s"></div>
 <div id="setp"><b>⚙️ 설정</b>
 <button id="setinv">👥 친구 초대하기</button><button id="setapp">📲 친구에게 앱 링크 보내기</button>
 <div class="row"><button id="updchk">🔄 업데이트 확인</button></div><div id="updst">-</div><button id="updgo" style="display:none">⬇️ 새 패치 적용</button>
-<div>모드 <small style="opacity:.6">(바꾸면 다시 시작)</small></div><div class="row"><button data-gm="base">⚔️ 기본</button><button data-gm="night">🌙 밤</button><button data-gm="tiny">🐾 작아진 마법사</button></div>
+<div>모드</div><div class="row"><button data-gm="integrated" class="on">🌅⚔️ 기본→🌙 밤→🕳 동굴탐험 통합</button></div>
 <div>그래픽</div><div class="row"><button data-q="auto">자동</button><button data-q="high">고화질</button><button data-q="low">절약</button></div>
 <div class="row"><button id="setmute">🔊</button><button id="setvib">📳</button></div>
 <div>시점 감도 <span id="sensv">1.0</span></div><input id="setsens" type="range" min="0.4" max="2" step="0.1">
-<button id="setstory">📖 스토리 처음부터</button><button id="setclose">닫기</button></div>
+<button id="setstory">🌅 통합 스테이지 처음부터</button><button id="setclose">닫기</button></div>
 <div id="invp"><b>👥 친구 초대</b>
 <div id="invhost" style="display:none"><button id="invmake">방 만들기</button><p>또는 받은 코드로 참가</p><input id="invin" maxlength="8" placeholder="방 코드" autocomplete="off"><button id="invjoin">참가</button></div>
 <div>방 코드 <span id="invcode">-</span></div><input id="invurl" readonly><button id="invshare">🔗 링크 보내기</button><button id="netmode">🤝 협동</button><small>방장이 협동 ⇄ 대전을 바꿀 수 있어요 · 최대 3명</small><button id="invclose">닫기</button></div>

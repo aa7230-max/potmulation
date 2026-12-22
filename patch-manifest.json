@@ -1,22 +1,22 @@
 {
- "v": "1797913199",
- "note": "v37: 미니맵 방향 정확히(상단 목표 화살표 시선 기준 수정 정면⬆·오른쪽➡, 내 화살표 크게, 갱신 빠르게)",
+ "v": "1797913958",
+ "note": "v38: 스테이지 전개 개편(아침 보스→밤 여우→산쪽 마법문·마법군사 30명 추격→동굴 거대 개미왕 한 마리→마법문 개방→클리어 다음 스테이지 아침, 밤 더 밝게)",
  "files": {
   "CLAUDE.md": {
    "bytes": 2406,
    "sha256": "4f2867e1afd8b1f3"
   },
   "HANDOFF.md": {
-   "bytes": 12962,
-   "sha256": "58f3822eb763f5bd"
+   "bytes": 14031,
+   "sha256": "a3a64913d3008da0"
   },
   "README.md": {
    "bytes": 848,
    "sha256": "1a89697a88c54710"
   },
   "game.js": {
-   "bytes": 442073,
-   "sha256": "d91461fdd4d0ba9a"
+   "bytes": 446274,
+   "sha256": "cd0ff06bf2f8746c"
   },
   "hand_worker.js": {
    "bytes": 1915,
@@ -25,6 +25,10 @@
   "index.html": {
    "bytes": 17606,
    "sha256": "53d9688fee2c3639"
+  },
+  "lab/hand-magnet/index.html": {
+   "bytes": 11944,
+   "sha256": "6a705dce1d4cec88"
   },
   "lib/three/build/three.module.js": {
    "bytes": 1272972,

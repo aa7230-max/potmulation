@@ -103,27 +103,48 @@ function blast(){
 }
 
 /* ---------- 카메라 손 인식 (기존 워커 재사용) ---------- */
-let worker=null,camOn=false,sending=false,lastRes=0,lastTs=0,dlg='';
+let worker=null,camOn=false,sending=false,lastRes=0,lastTs=0,dlg='',lmLocal=null,mkLocal=null;
+let frames=0,hits=0,swapping=false,lastErr='';
+/* 본편 게임에서 검증된 방식: 일부 안드로이드는 GPU 인식이 빈 결과로 나와요.
+   프레임이 쌓이는데 손을 한 번도 못 찾으면 CPU로 자동 전환해요. */
 const camBtn=document.getElementById('camBtn');
 camBtn.onclick=async()=>{
   if(camOn){location.reload();return;}
   camBtn.textContent='⏳ 준비 중…';camBtn.disabled=true;
   chipEl.textContent='● 카메라 여는 중…';
   try{
+    if(!window.isSecureContext)throw new Error('insecure');
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
     const stream=await navigator.mediaDevices.getUserMedia(
-      {video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false});
+      {video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}},audio:false});
     vid.srcObject=stream;await vid.play();
     chipEl.textContent='● 손 인식 준비 중… (처음엔 몇 초 걸려요)';
-    worker=new Worker(new URL('../../hand_worker.js',location.href).href);
     const base=new URL('../../lib/mediapipe/',location.href).href;
-    await new Promise((ok,no)=>{
-      const to=setTimeout(()=>no(new Error('timeout')),45000);
-      worker.onmessage=e=>{const m=e.data;
-        if(m.type==='ready'){clearTimeout(to);dlg=m.dlg||'';worker.onmessage=onHand;ok();}
-        else if(m.type==='error'){clearTimeout(to);no(new Error(m.msg));}};
-      worker.onerror=()=>{clearTimeout(to);no(new Error('worker'));};
-      worker.postMessage({type:'init',base,dlg:'GPU'});});
+    const wantDlg=(()=>{try{return localStorage.getItem('potmul_hbest')||'GPU';}catch(_){return 'GPU';}})();
+    try{
+      worker=new Worker(new URL('../../hand_worker.js',location.href).href);
+      await new Promise((ok,no)=>{
+        const to=setTimeout(()=>no(new Error('worker-timeout')),30000);
+        worker.onmessage=e=>{const m=e.data;
+          if(m.type==='ready'){clearTimeout(to);dlg=m.dlg||'';worker.onmessage=onHand;ok();}
+          else if(m.type==='error'){clearTimeout(to);no(new Error(m.msg));}};
+        worker.onerror=ev=>{clearTimeout(to);no(new Error('worker:'+(ev.message||'load')));};
+        worker.postMessage({type:'init',base,dlg:wantDlg});});
+    }catch(we){ /* 워커가 막히면 본편처럼 화면 쪽에서 직접 인식해요 */
+      lastErr=String(we&&we.message||we);
+      try{worker&&worker.terminate();}catch(_){}
+      worker=null;
+      chipEl.textContent='● 워커 실패 — 직접 인식으로 전환 중…';
+      const V=await import(base+'vision_bundle.mjs');
+      const fs=await V.FilesetResolver.forVisionTasks(base+'wasm');
+      mkLocal=d=>V.HandLandmarker.createFromOptions(fs,{
+        baseOptions:{modelAssetPath:base+'hand_landmarker.task',delegate:d},
+        runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,
+        minHandPresenceConfidence:.45,minTrackingConfidence:.4});
+      dlg=wantDlg;
+      try{lmLocal=await mkLocal(dlg);}catch(_){dlg='CPU';lmLocal=await mkLocal('CPU');}
+    }
+    frames=0;hits=0;
     camOn=true;hand.src='camera';lastRes=performance.now();
     camBtn.textContent='📷 카메라 끄기';camBtn.disabled=false;
     chipEl.textContent='● 손 찾는 중 — 밝은 곳에서 손 전체를 보여주세요';
@@ -131,10 +152,14 @@ camBtn.onclick=async()=>{
     sendLoop();
   }catch(e){
     camBtn.textContent='📷 카메라 켜기';camBtn.disabled=false;
-    chipEl.textContent='● 카메라 꺼짐';
+    lastErr=String(e&&(e.name+':'+e.message)||e);
+    chipEl.textContent='● 카메라 꺼짐 — '+lastErr.slice(0,90);
     stateEl.textContent=(e&&e.name==='NotAllowedError')
-      ?'📷 카메라 권한이 막혔어요 — 브라우저 설정에서 허용해주세요'
-      :'📷 카메라를 쓸 수 없어요 — 손가락·마우스로 체험하세요';
+      ?'📷 카메라 권한이 막혔어요 — 주소창 자물쇠에서 카메라를 허용해주세요'
+      :(e&&e.name==='NotFoundError')?'📷 카메라를 못 찾았어요'
+      :(e&&e.name==='NotReadableError')?'📷 다른 앱이 카메라를 쓰고 있어요 — 그 앱을 닫고 다시 켜주세요'
+      :(e&&e.message==='insecure')?'📷 보안 주소(https)에서만 카메라가 열려요'
+      :'📷 손 인식을 못 불러왔어요 — 인터넷 확인 후 다시 켜주세요 ('+lastErr.slice(0,60)+')';
     try{vid.srcObject&&vid.srcObject.getTracks().forEach(t=>t.stop());}catch(_){}
   }
 };
@@ -142,11 +167,17 @@ async function sendLoop(){
   if(!camOn)return;
   const now=performance.now();
   if(now-lastRes>4000){chipEl.textContent='● 인식이 멈췄어요 — 카메라를 껐다 켜보세요';lastRes=now;}
-  if((!sending||now-lastRes>160)&&vid.readyState>=2&&vid.videoWidth){
+  if((!sending||now-lastRes>160)&&vid.readyState>=2&&vid.videoWidth&&!swapping){
     sending=true;lastTs=Math.max(now,lastTs+1);
-    try{const bmp=await createImageBitmap(vid);
-      worker.postMessage({type:'frame',bmp,ts:lastTs},[bmp]);
-    }catch(e){sending=false;}
+    if(lmLocal){
+      const t0=performance.now();let L=null;
+      try{const r=lmLocal.detectForVideo(vid,lastTs);L=(r.landmarks&&r.landmarks[0])||null;}catch(e){lastErr=String(e&&e.message||e);}
+      processRes({ms:performance.now()-t0,L});
+    }else{
+      try{const bmp=await createImageBitmap(vid,{resizeWidth:320,resizeHeight:240,resizeQuality:'low'});
+        worker.postMessage({type:'frame',bmp,ts:lastTs},[bmp]);
+      }catch(e){sending=false;lastErr=String(e&&e.message||e);}
+    }
   }
   requestAnimationFrame(sendLoop);
 }
@@ -157,10 +188,28 @@ function coverRect(){
   const sc=Math.max(W/vw,H/vh),dw=vw*sc,dh=vh*sc;
   return{x:(W-dw)/2,y:(H-dh)/2,w:dw,h:dh};
 }
+async function swapToCpu(){
+  if(swapping||dlg==='CPU')return;swapping=true;
+  chipEl.textContent='● GPU에서 손이 안 잡혀 CPU 방식으로 바꾸는 중…';
+  if(worker){worker.postMessage({type:'swap',to:'CPU'});return;} /* swapped 응답에서 마무리 */
+  try{const n=await mkLocal('CPU');try{lmLocal.close();}catch(_){}lmLocal=n;dlg='CPU';}
+  catch(e){lastErr=String(e&&e.message||e);}
+  frames=0;hits=0;swapping=false;sending=false;lastRes=performance.now();
+  chipEl.textContent='● 손 찾는 중 ('+dlg+') — 밝은 곳에서 손 전체를 보여주세요';
+}
 function onHand(e){
-  const m=e.data;if(m.type!=='res')return;
-  sending=false;lastRes=performance.now();hand.ms=Math.round(m.ms||0);
+  const m=e.data;
+  if(m.type==='swapped'){dlg=m.dlg;frames=0;hits=0;swapping=false;sending=false;lastRes=performance.now();
+    chipEl.textContent='● 손 찾는 중 ('+dlg+') — 밝은 곳에서 손 전체를 보여주세요';return;}
+  if(m.type!=='res')return;
+  processRes(m);
+}
+function processRes(m){
+  sending=false;lastRes=performance.now();hand.ms=Math.round(m.ms||0);frames++;
   if(!m.L||m.L.length<21){
+    if(dlg==='GPU'&&frames>=90&&hits===0)swapToCpu();
+    else if(frames%60===0&&!hand.detected)
+      chipEl.textContent='● 손 찾는 중 ('+dlg+' · '+frames+'장째) — 손 전체를 화면 안에 넣어주세요';
     if(hand.detected){hand.detected=false;
       chipEl.textContent='● 손 찾는 중 — 밝은 곳에서 손 전체를 보여주세요';}
     return;
@@ -174,6 +223,7 @@ function onHand(e){
   hand.lastSeen=performance.now();
   if(!hand.detected){hand.detected=true;
     chipEl.textContent='● 손 인식 중'+(dlg?' · '+dlg:'')+' · '+hand.ms+'ms';}
+  hits++;
   const pts=hand.pts;
   hand.cx=(pts[0].x+pts[9].x)/2;hand.cy=(pts[0].y+pts[9].y)/2;
   hand.palm=Math.max(30,Math.hypot(pts[9].x-pts[0].x,pts[9].y-pts[0].y));
@@ -367,7 +417,7 @@ function frame(now){
   const pts=camLive?hand.pts
     :synthHand(hand.cx,hand.cy,hand.palm,hand.open,Math.sin(now/1600)*.06);
   drawHand(pts,camLive);
-  window.__labState={mode:hand.mode,src:hand.src,detected:hand.detected,
+  window.__labState={mode:hand.mode,src:hand.src,detected:hand.detected,frames,hits,dlg,err:lastErr,
     grains:grains.length,cx:Math.round(hand.cx),cy:Math.round(hand.cy),
     open:+hand.open.toFixed(2),charge:+hand.charge.toFixed(2)};
   requestAnimationFrame(frame);

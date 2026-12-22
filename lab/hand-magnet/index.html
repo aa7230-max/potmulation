@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>🧲 손 자기장 실험실</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#070a14;color:#e8f2ff;
+    font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;touch-action:none}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));
+    display:flex;flex-direction:column;gap:8px;pointer-events:none;z-index:3}
+  #title{font-size:clamp(20px,4.5vw,30px);font-weight:800;text-shadow:0 2px 14px #000}
+  #guide{font-size:clamp(14px,3.4vw,18px);line-height:1.45;background:rgba(10,16,34,.55);
+    border:1px solid rgba(140,190,255,.35);border-radius:14px;padding:9px 12px;max-width:640px}
+  #state{font-size:clamp(16px,4vw,22px);font-weight:800;color:#bfe3ff;text-shadow:0 2px 10px #000}
+  #bar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));
+    display:flex;gap:10px;justify-content:center;z-index:4}
+  button{pointer-events:auto;border:1px solid rgba(150,200,255,.6);background:rgba(20,34,66,.85);
+    color:#eaf5ff;font-size:17px;font-weight:800;border-radius:999px;padding:13px 20px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  #camBtn{background:linear-gradient(180deg,#2b6cb0,#1d4e89)}
+  #vid{position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));width:112px;height:84px;
+    object-fit:cover;border-radius:12px;border:1px solid rgba(150,200,255,.5);
+    transform:scaleX(-1);display:none;z-index:3;opacity:.92}
+  @media(min-width:900px){#vid{width:160px;height:120px}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div id="title">손 자기장 실험실</div>
+  <div id="guide">📷 카메라를 켜고 손을 보여주세요. 화면 손이 내 손 모양 그대로 따라와요.<br>
+  🖐 손 펼치기 = 금속 파편 끌어당겨 띄우기 · ✊ 주먹 = 압축 · 🖐 다시 펴기 = 발사!<br>
+  카메라가 없어도 손가락·마우스로 움직이고, 꾹 눌렀다 떼면 같은 동작이에요.</div>
+  <div id="state">🖐 손을 움직여보세요</div>
+</div>
+<video id="vid" playsinline muted></video>
+<div id="bar">
+  <button id="camBtn">📷 카메라 켜기</button>
+  <button id="resetBtn">↺ 파편 모으기</button>
+</div>
+<script>
+'use strict';
+/* 손 자기장 실험 — 카메라 손 모양(21개 관절)을 화면 손에 그대로 옮기고,
+   손 자세로 금속 파편을 끌어당기고·압축하고·발사하는 실험 페이지.
+   손 인식은 팟뮬레이션 기존 hand_worker.js + lib/mediapipe 재사용 (새 자산 0).
+   카메라 영상은 기기 안에서만 처리하고 어디에도 보내지 않아요. */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const stateEl=document.getElementById('state'),vid=document.getElementById('vid');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);resize();
+
+/* ---------- 금속 파편 ---------- */
+const N=(innerWidth>=900?150:100),shards=[];
+function resetShards(){shards.length=0;
+  for(let i=0;i<N;i++)shards.push({x:Math.random()*W,y:H*.25+Math.random()*H*.7,
+    vx:(Math.random()-.5)*30,vy:(Math.random()-.5)*30,
+    a:Math.random()*6.28,va:(Math.random()-.5)*4,s:4+Math.random()*9,
+    hue:Math.random()<.25?'#ffd27a':(Math.random()<.5?'#cfe6ff':'#8fb7e8')});}
+resetShards();
+document.getElementById('resetBtn').onclick=resetShards;
+
+/* ---------- 손 상태 ---------- */
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const hand={pts:null,      /* 화면 좌표 21개 (카메라) 또는 null */
+  cx:W/2,cy:H*.55,open:.8, /* 0=주먹 1=활짝 */
+  mode:'idle',charge:0,lastSeen:0,src:'pointer'};
+const ptr={x:W/2,y:H*.55,down:false,seen:false};
+addEventListener('pointermove',e=>{if(!e.clientX&&!e.clientY)return;ptr.x=e.clientX;ptr.y=e.clientY;ptr.seen=true;});
+addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;
+  ptr.x=e.clientX;ptr.y=e.clientY;ptr.down=true;ptr.seen=true;});
+addEventListener('pointerup',()=>ptr.down=false);
+addEventListener('pointercancel',()=>ptr.down=false);
+
+let prevOpen=.8,blastT=0;
+function setMode(open){
+  const wasFist=prevOpen<.35;
+  if(open<.35){hand.mode='fist';hand.charge=Math.min(1,hand.charge+.02);}
+  else if(wasFist&&open>.6&&hand.charge>.15){blast();hand.mode='blast';blastT=performance.now();}
+  else if(open>.55)hand.mode='attract';
+  else hand.mode='idle';
+  prevOpen=open;
+  stateEl.textContent=
+    hand.mode==='fist'?('✊ 압축 중… '+Math.round(hand.charge*100)+'% — 펴면 발사!'):
+    hand.mode==='blast'?'💥 발사!':
+    hand.mode==='attract'?'끌어당기는 중 — 파편이 손 주위를 돌아요':
+    '🖐 손을 펼치면 끌어당기고, 주먹 쥐면 압축해요';
+}
+function blast(){
+  const p=90+hand.charge*260;
+  for(const s of shards){const dx=s.x-hand.cx,dy=s.y-hand.cy,d=Math.hypot(dx,dy)||1;
+    if(d<420){const f=p*(1-d/460);s.vx+=dx/d*f;s.vy+=dy/d*f;s.va+=(Math.random()-.5)*14;}}
+  hand.charge=0;
+}
+
+/* ---------- 카메라 손 인식 (기존 워커 재사용) ---------- */
+let worker=null,camOn=false,sending=false;
+const camBtn=document.getElementById('camBtn');
+camBtn.onclick=async()=>{
+  if(camOn){location.reload();return;}
+  camBtn.textContent='⏳ 준비 중…';camBtn.disabled=true;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
+    const stream=await navigator.mediaDevices.getUserMedia(
+      {video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:30}},audio:false});
+    vid.srcObject=stream;await vid.play();vid.style.display='block';
+    worker=new Worker(new URL('../../hand_worker.js',location.href).href);
+    const base=new URL('../../lib/mediapipe/',location.href).href;
+    await new Promise((ok,no)=>{
+      const to=setTimeout(()=>no(new Error('timeout')),30000);
+      worker.onmessage=e=>{const m=e.data;
+        if(m.type==='ready'){clearTimeout(to);worker.onmessage=onHand;ok();}
+        else if(m.type==='error'){clearTimeout(to);no(new Error(m.msg));}};
+      worker.onerror=()=>{clearTimeout(to);no(new Error('worker'));};
+      worker.postMessage({type:'init',base,dlg:'GPU'});});
+    camOn=true;hand.src='camera';
+    camBtn.textContent='📷 카메라 끄기';camBtn.disabled=false;
+    stateEl.textContent='🖐 카메라 앞에 손을 보여주세요';
+    sendLoop();
+  }catch(e){
+    camBtn.textContent='📷 카메라 켜기';camBtn.disabled=false;
+    stateEl.textContent='📷 카메라를 쓸 수 없어요 — 손가락·마우스로 체험하세요';
+    try{vid.srcObject&&vid.srcObject.getTracks().forEach(t=>t.stop());}catch(_){}
+    vid.style.display='none';
+  }
+};
+async function sendLoop(){
+  if(!camOn)return;
+  if(!sending&&vid.readyState>=2){
+    sending=true;
+    try{const bmp=await createImageBitmap(vid);
+      worker.postMessage({type:'frame',bmp,ts:performance.now()},[bmp]);
+    }catch(e){sending=false;}
+  }
+  requestAnimationFrame(sendLoop);
+}
+function onHand(e){
+  const m=e.data;if(m.type!=='res')return;sending=false;
+  if(!m.L||m.L.length<21)return;
+  /* 거울 모드: x 뒤집어 내 손 움직임과 화면이 같은 방향 */
+  const pts=m.L.map(p=>({x:(1-p.x)*W,y:p.y*H}));
+  hand.pts=pts;hand.lastSeen=performance.now();
+  hand.cx=(pts[0].x+pts[9].x)/2;hand.cy=(pts[0].y+pts[9].y)/2;
+  const palm=Math.hypot(pts[9].x-pts[0].x,pts[9].y-pts[0].y)||1;
+  let tip=0;for(const i of[8,12,16,20])tip+=Math.hypot(pts[i].x-pts[0].x,pts[i].y-pts[0].y);
+  hand.open=Math.max(0,Math.min(1,(tip/4/palm-.85)/1.15));
+  setMode(hand.open);
+}
+
+/* ---------- 그리기 ---------- */
+function drawHand(){
+  const now=performance.now();
+  if(hand.src==='camera'&&hand.pts&&now-hand.lastSeen<600){
+    ctx.lineCap='round';ctx.lineJoin='round';
+    for(const pass of[[15,'rgba(90,160,255,.28)'],[8,'rgba(190,225,255,.9)']]){
+      ctx.lineWidth=pass[0];ctx.strokeStyle=pass[1];ctx.beginPath();
+      for(const[a,b]of BONES){ctx.moveTo(hand.pts[a].x,hand.pts[a].y);
+        ctx.lineTo(hand.pts[b].x,hand.pts[b].y);}
+      ctx.stroke();}
+    ctx.fillStyle='#fff';
+    for(const i of[4,8,12,16,20]){ctx.beginPath();
+      ctx.arc(hand.pts[i].x,hand.pts[i].y,5,0,6.29);ctx.fill();}
+  }else{
+    /* 마우스/터치 폴백 손: 손바닥 + 손가락 5개, 누르면 주먹으로 오므라듦 */
+    const o=hand.open,cx=hand.cx,cy=hand.cy;
+    ctx.lineCap='round';
+    ctx.strokeStyle='rgba(90,160,255,.45)';ctx.lineWidth=34;
+    ctx.beginPath();ctx.arc(cx,cy,20,0,6.29);ctx.stroke();
+    ctx.strokeStyle='rgba(215,240,255,.97)';ctx.lineWidth=12;
+    for(let f=0;f<5;f++){const ang=-Math.PI/2+(f-2)*.42*(0.4+o*.6);
+      const len=(f===0||f===4?56:74)*(.35+o*.65);
+      ctx.beginPath();ctx.moveTo(cx,cy);
+      ctx.lineTo(cx+Math.cos(ang)*len,cy+Math.sin(ang)*len);ctx.stroke();}
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,6,0,6.29);ctx.fill();
+  }
+  /* 자기장 고리 */
+  const r=hand.mode==='fist'?46-hand.charge*18:86+Math.sin(now/240)*8;
+  ctx.strokeStyle=hand.mode==='fist'?'rgba(255,190,90,.85)':'rgba(120,200,255,.55)';
+  ctx.lineWidth=2.5;ctx.setLineDash([10,14]);ctx.lineDashOffset=-now/18;
+  ctx.beginPath();ctx.arc(hand.cx,hand.cy,r,0,6.29);ctx.stroke();ctx.setLineDash([]);
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.033,(now-last)/1000);last=now;
+  if(hand.src!=='camera'||now-hand.lastSeen>=600){
+    if(ptr.seen){hand.cx+=(ptr.x-hand.cx)*.35;hand.cy+=(ptr.y-hand.cy)*.35;}
+    hand.open+=(((ptr.down)?.1:.9)-hand.open)*.18;
+    if(hand.src!=='camera')setMode(hand.open);
+  }
+  if(hand.mode==='blast'&&now-blastT>500)hand.mode='attract';
+  /* 배경 */
+  const g=ctx.createRadialGradient(hand.cx,hand.cy,40,hand.cx,hand.cy,Math.max(W,H)*.75);
+  g.addColorStop(0,'#16264a');g.addColorStop(.55,'#0a1122');g.addColorStop(1,'#05070f');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  /* 파편 물리 */
+  for(const s of shards){
+    const dx=hand.cx-s.x,dy=hand.cy-s.y,d=Math.hypot(dx,dy)||1;
+    if(hand.mode==='attract'&&d<460){
+      const orbit=54+((s.s*37)%70);           /* 손 주위 궤도 반경 */
+      const pull=(d>orbit?1:-.55)*340*(1-d/520);
+      s.vx+=dx/d*pull*dt - dy/d*150*dt;       /* 끌어당김 + 접선 회전 */
+      s.vy+=dy/d*pull*dt + dx/d*150*dt - 26*dt;/* 살짝 띄우기 */
+    }else if(hand.mode==='fist'&&d<520){
+      s.vx+=dx/d*620*dt;s.vy+=dy/d*620*dt;    /* 주먹으로 압축 */
+    }else s.vy+=46*dt;                        /* 평소엔 천천히 가라앉음 */
+    s.vx*=Math.pow(.12,dt);s.vy*=Math.pow(.12,dt);
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.a+=s.va*dt;
+    if(s.x<8){s.x=8;s.vx=Math.abs(s.vx)*.6;}if(s.x>W-8){s.x=W-8;s.vx=-Math.abs(s.vx)*.6;}
+    if(s.y<8){s.y=8;s.vy=Math.abs(s.vy)*.6;}if(s.y>H-8){s.y=H-8;s.vy=-Math.abs(s.vy)*.6;}
+    /* 파편 그리기: 금속 조각 + 빛줄 */
+    ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.a);
+    ctx.fillStyle=s.hue;ctx.beginPath();
+    ctx.moveTo(-s.s,0);ctx.lineTo(0,-s.s*.42);ctx.lineTo(s.s,0);ctx.lineTo(0,s.s*.42);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(-s.s,0);ctx.lineTo(s.s,0);ctx.stroke();
+    ctx.restore();
+  }
+  drawHand();
+  window.__labState={mode:hand.mode,src:hand.src,shards:shards.length,
+    cx:Math.round(hand.cx),cy:Math.round(hand.cy),open:+hand.open.toFixed(2)};
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

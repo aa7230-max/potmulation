@@ -100,7 +100,7 @@ const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
 function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(ix, iz) * (1 - u) + hash(ix + 1, iz) * u) * (1 - v) + (hash(ix, iz + 1) * (1 - u) + hash(ix + 1, iz + 1) * u) * v; }
 const fbm = (x, z) => vnoise(x, z) * .5 + vnoise(x * 2.1, z * 2.1) * .25 + vnoise(x * 4.3, z * 4.3) * .125 + vnoise(x * 8.7, z * 8.7) * .0625;
-const STAGE = { on:false, world:1, caves:0, phase:'legion', letters:0, drone:null, t:0, purs:[], pursT:0, stealth:0, stealthCd:0, mapT:0 };   // 군단→보스→몰려옴→동굴 도망→미니맵·추격·은신→다음 세계
+const STAGE = { on:false, world:1, caves:0, phase:'legion', letters:0, drone:null, t:0, purs:[], pursT:0, stealth:0, stealthCd:0, mapT:0, mapBig:0 };   // 군단→보스→몰려옴→동굴 도망→미니맵·추격·은신→다음 세계
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const LAKE = { x: -78, z: 62, r: 30 };
 const riverZ = (x) => 52 - (x + 78) * .12 + 9 * Math.sin(x * .055);
@@ -741,7 +741,7 @@ function caveEnter() { if (CAVE.on) return; CAVE.on = true; if (!CAVE.g) caveBui
   CAVE.prev = { hc: hemi.intensity, si: sun.intensity, fc: scene.fog.color.getHex(), fn: scene.fog.near, ff: scene.fog.far, bg: scene.background };
   sun.castShadow = false; hemi.intensity = .55; sun.intensity = .25; scene.fog.color.set(0x241c33); scene.fog.near = 10; scene.fog.far = 72; scene.background = new THREE.Color(0x241c33);
   if (!CAVE.light) { CAVE.light = new THREE.PointLight(0xffc98a, 14, 13, 1.4); CAVE.spot = new THREE.SpotLight(0xffd9a0, 0, 24, .5, .6, 1.2); scene.add(CAVE.light, CAVE.spot, CAVE.spot.target); }
-  STAGE.letters = 0; STAGE.t = 0; caveReset(); P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say(STAGE.on ? '🕳 동굴 — 천천히 걸어요. 미니맵 점선·화살표 따라 편지 3장→마법문 · 🐜추격 개미 한 마리가 느리지만 끝까지 쫓아와요 — 공격·🏮등불로 늦추고, 🤫숨죽이기(꾹)로 발소리 줄여 도망·은신! 발소리·울음이 가까워지면 추격 개미가 온 거예요' : '🕳 지하 세계 — 등불로 길을 비추고, 바위 틈에 숨으며 마법문까지', '#cfb8ff'); }
+  STAGE.letters = 0; STAGE.t = 0; caveReset(); P.pos.copy(CAVE.start).setY(.3); P.vel.set(0, 0, 0); impact(1); say(STAGE.on ? '🕳 동굴 — 천천히 걸어요. 미니맵 점선·화살표 따라 편지 3장→마법문 (미니맵 누르면 확대 지도에 🌀마법문 한 지점) · 🐜추격 개미 한 마리가 느리지만 끝까지 쫓아와요 — 공격·🏮등불로 늦추고, 🤫숨죽이기(꾹)로 발소리 줄여 도망·은신! 발소리·울음이 가까워지면 추격 개미가 온 거예요' : '🕳 지하 세계 — 등불로 길을 비추고, 바위 틈에 숨으며 마법문까지', '#cfb8ff'); }
 function caveExit(win) { if (!CAVE.on) return; CAVE.on = false; CAVE.hush = false; clearPursuers(); endStealth(); CAVE.g.visible = false; CAVE.stash.forEach((b) => { b.visible = true; buildings.push(b); }); CAVE.hidden.forEach((o) => (o.visible = true)); SW.eyes.forEach((E) => { E.m.visible = E.beam.visible = true; });
   sun.castShadow = true; const p = CAVE.prev; hemi.intensity = p.hc; sun.intensity = p.si; scene.fog.color.setHex(p.fc); scene.fog.near = p.fn; scene.fog.far = p.ff; scene.background = p.bg; CAVE.light.intensity = 0; CAVE.spot.intensity = 0;
   if (SW.on) swarmEnd(''); if (CAVE.hole) P.pos.copy(CAVE.hole.p).add(_v.set(3, .5, 3)); P.vel.set(0, 0, 0);
@@ -821,25 +821,40 @@ function updateFlow(dt) {   // 미니맵·목표·은신 타이머
   const hb = $('hush'); if (hb) { hb.style.display = CAVE.on ? 'flex' : 'none'; hb.classList.toggle('on', !!CAVE.hush); }   // 🤫 숨죽이기 버튼은 동굴에서만
   if (!story) { const el = $('goal'), ph = STAGE.phase; el.style.display = started ? 'block' : 'none';
     el.textContent = CAVE.on ? (() => { const o = caveObjective(); if (!o) return `🕳 편지 ${STAGE.letters}/3`; const dx = o.p.x - P.pos.x, dz = o.p.z - P.pos.z, dist = Math.round(Math.hypot(dx, dz)); let rel = Math.atan2(dx, dz) - (P.yaw + Math.PI); rel = Math.atan2(Math.sin(rel), Math.cos(rel)); const arrow = ['⬆','⬆','↗','➡','↘','⬇','↙','⬅','↖'][Math.round(((rel + Math.PI) / (Math.PI / 4))) % 8] || '⬆'; return `${arrow} ${o.label} ${dist}m · 편지 ${STAGE.letters}/3 · ${CAVE.hush ? '🤫 숨죽이는 중' : '🐜추격개미 조심'}`; })() : ph === 'legion' ? `🧙 마법사 군단 — 남은 ${enemies.length}명 (다 죽이면 보스)` : ph === 'boss' ? '👹 보스를 깨라' : ph === 'horde' ? '🧙 몰려온다! 🕳 동굴로 도망쳐라' : ph === 'fall' ? '🌀 다음 세계로 떨어지는 중' : ''; if (!el.textContent) el.style.display = 'none'; }
-  STAGE.mapT -= dt; if (STAGE.mapT > 0) return; STAGE.mapT = .12; const cv = $('minimap'); if (!cv) return;
+  STAGE.mapT -= dt; if (STAGE.mapT > 0) return; STAGE.mapT = .08; const cv = $('minimap'); if (!cv) return;
   const show = started && (CAVE.on || STAGE.phase === 'horde' || STAGE.phase === 'legion'); cv.style.display = show ? 'block' : 'none'; if (!show) return;
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(4,6,16,.72)'; g.beginPath(); g.arc(W/2, H/2, W/2 - 2, 0, 7); g.fill(); g.strokeStyle = '#9ff0ff66'; g.stroke();
-  const dot = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  if (CAVE.on && CAVE.grid) { const N = CAVE.N, sc = W / (N * CAVE.T), ox = W/2 - (P.pos.x - CAVE_OX) * sc, oz = H/2 - P.pos.z * sc;
+  const big = !!STAGE.mapBig, S = big ? 430 : 132; if (cv.width !== S) { cv.width = S; cv.height = S; } cv.classList.toggle('big', big);   // 🗺 미니맵 클릭 = 확대 지도 토글
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, k = big ? 1.9 : 1; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(4,6,16,.82)';
+  if (big) { g.fillRect(0, 0, W, H); g.strokeStyle = '#9ff0ff88'; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2); }
+  else { g.beginPath(); g.arc(W/2, H/2, W/2 - 2, 0, 7); g.fill(); g.strokeStyle = '#9ff0ff66'; g.lineWidth = 1; g.stroke(); }
+  const dot = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); };
+  const clampEdge = (x, y, m) => { let dx = x - W/2, dy = y - H/2; const d = Math.hypot(dx, dy), mx = W/2 - m; if (d > mx) { dx *= mx / d; dy *= mx / d; } return [W/2 + dx, H/2 + dy]; };   // 작은 지도 밖이면 가장자리에 붙여 방향만
+  let px = W/2, py = H/2;
+  if (CAVE.on && CAVE.grid) { const N = CAVE.N, sc = big ? (W - 18) / (N * CAVE.T) : W / (N * CAVE.T), ox = big ? W/2 : W/2 - (P.pos.x - CAVE_OX) * sc, oz = big ? H/2 : H/2 - P.pos.z * sc;   // 확대 지도: 동굴 전체가 한 화면에, 좌표 그대로
+    px = ox + (P.pos.x - CAVE_OX) * sc; py = oz + P.pos.z * sc;
     g.fillStyle = '#3a3f52'; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (CAVE.grid[i * N + j]) g.fillRect(ox + (i - N/2) * CAVE.T * sc, oz + (j - N/2) * CAVE.T * sc, CAVE.T * sc, CAVE.T * sc);
-    { const o = caveObjective(); if (o) { const route = cavePath(P.pos, o.p); if (route.length > 1) { g.strokeStyle = '#e6d5ff'; g.lineWidth = 2.5; g.setLineDash([4, 3]); g.beginPath(); route.forEach((c, k) => { const x = ox + (c.x - CAVE_OX) * sc, y = oz + c.z * sc; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]); }   // 미니맵 점선 = 지금 가야 할 길
-      g.strokeStyle = '#ffe9a8'; g.lineWidth = 2; g.beginPath(); g.arc(ox + (o.p.x - CAVE_OX) * sc, oz + o.p.z * sc, 6 + Math.sin(time * 5) * 1.5, 0, 7); g.stroke(); } }
+    { const o = caveObjective(); if (o) { const route = cavePath(P.pos, o.p); if (route.length > 1) { g.strokeStyle = '#e6d5ff'; g.lineWidth = 2.5 * k; g.setLineDash([4 * k, 3 * k]); g.beginPath(); g.moveTo(px, py); route.forEach((c) => g.lineTo(ox + (c.x - CAVE_OX) * sc, oz + c.z * sc)); g.stroke(); g.setLineDash([]); }   // 미니맵 점선 = 지금 가야 할 길 (내 위치에서 시작)
+      const [tx, ty] = big ? [ox + (o.p.x - CAVE_OX) * sc, oz + o.p.z * sc] : clampEdge(ox + (o.p.x - CAVE_OX) * sc, oz + o.p.z * sc, 10);
+      g.strokeStyle = '#ffe9a8'; g.lineWidth = 2 * k; g.beginPath(); g.arc(tx, ty, (6 + Math.sin(time * 5) * 1.5) * k, 0, 7); g.stroke(); } }
     for (const h of CAVE.hides) dot(ox + (h.p.x - CAVE_OX) * sc, oz + h.p.z * sc, 2.5, '#5fd38a');
-    if (CAVE.lettersAt) CAVE.lettersAt.forEach((c, k) => { if (CAVE.letterMesh[k].visible) dot(ox + (c.x - CAVE_OX) * sc, oz + c.z * sc, 3, '#ffe9a8'); });
+    if (CAVE.lettersAt) CAVE.lettersAt.forEach((c, i) => { if (CAVE.letterMesh[i].visible) dot(ox + (c.x - CAVE_OX) * sc, oz + c.z * sc, 3, '#ffe9a8'); });
     if (CAVE.pathCells) for (const c of CAVE.pathCells) dot(ox + (c.x - CAVE_OX) * sc, oz + c.z * sc, 1.6, '#b08aff');
     for (const a of CAVE.ants) if (a.hp > 0) dot(ox + (a.p.x - CAVE_OX) * sc, oz + a.p.z * sc, a.stalker ? 6 : a.boss ? 5 : 2.5, a.stalker ? '#ff2038' : a.boss ? '#ff7a30' : '#ffb040');
     for (const q of STAGE.purs) dot(ox + (q.p.x - CAVE_OX) * sc, oz + q.p.z * sc, 3.5, '#ff3a4a');
-    if (CAVE.gate) dot(ox + (CAVE.gate.p.x - CAVE_OX) * sc, oz + CAVE.gate.p.z * sc, 5, '#b08aff');
+    if (CAVE.gate) { const gx = ox + (CAVE.gate.p.x - CAVE_OX) * sc, gy = oz + CAVE.gate.p.z * sc, [mx, my] = big ? [gx, gy] : clampEdge(gx, gy, 13);   // 🌀 탈출 마법문: 확대 지도에선 실제 좌표 한 지점에 정확히
+      g.strokeStyle = '#fff'; g.lineWidth = 2.2 * k; g.beginPath(); g.arc(mx, my, (8.5 + Math.sin(time * 5) * 1.6) * k, 0, 7); g.stroke();
+      dot(mx, my, 5.5, '#8a5cff'); g.font = `${Math.round(13 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🌀', mx, my + 1);
+      if (big) { g.font = 'bold 15px sans-serif'; g.fillStyle = '#e6d5ff'; g.strokeStyle = '#123'; g.lineWidth = 3; const ly = my < 34 ? my + 26 : my - 24, lx = Math.max(66, Math.min(W - 66, mx)); g.strokeText('🌀 탈출 마법문', lx, ly); g.fillText('🌀 탈출 마법문', lx, ly); } }
   } else { const sc = W / 320, ox = W/2 - P.pos.x * sc, oz = H/2 - P.pos.z * sc;
     for (const e of enemies) dot(ox + e.s.position.x * sc, oz + e.s.position.z * sc, 3, '#ff3a4a');
     if (boss) dot(ox + boss.g.position.x * sc, oz + boss.g.position.z * sc, 5, '#ff8a30');
-    if (CAVE.hole) dot(ox + CAVE.hole.p.x * sc, oz + CAVE.hole.p.z * sc, 5 + Math.sin(time * 5), '#b08aff'); }
-  g.save(); g.translate(W/2, H/2); g.rotate(Math.atan2(Math.sin(P.yaw), Math.cos(P.yaw)) + Math.PI); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -6); g.lineTo(4, 5); g.lineTo(-4, 5); g.closePath(); g.fill(); g.restore(); }
+    if (CAVE.hole) { const [hx, hy] = clampEdge(ox + CAVE.hole.p.x * sc, oz + CAVE.hole.p.z * sc, 13);
+      g.strokeStyle = '#fff'; g.lineWidth = 2 * k; g.beginPath(); g.arc(hx, hy, (7.5 + Math.sin(time * 5)) * k, 0, 7); g.stroke(); dot(hx, hy, 5, '#8a5cff');
+      g.font = `${Math.round(12 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🕳', hx, hy + 1);
+      if (big) { g.font = 'bold 15px sans-serif'; g.fillStyle = '#e6d5ff'; g.fillText('🕳 동굴 입구', Math.max(58, Math.min(W - 58, hx)), hy < 34 ? hy + 26 : hy - 24); } } }
+  g.fillStyle = '#cfe8ff'; g.font = `bold ${Math.round(9 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('N', W/2, 11 * k + 2);   // 🧭 미니맵 위쪽은 늘 북쪽(-z)
+  g.save(); g.translate(px, py); g.rotate(-P.yaw); g.fillStyle = 'rgba(160,220,255,.20)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 27 * k, -Math.PI/2 - .52, -Math.PI/2 + .52); g.closePath(); g.fill();   // 시야 부채꼴 = 지금 보는 방향
+  g.fillStyle = '#fff'; g.strokeStyle = '#123'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -7 * k); g.lineTo(4.5 * k, 5 * k); g.lineTo(0, 2.5 * k); g.lineTo(-4.5 * k, 5 * k); g.closePath(); g.fill(); g.stroke(); g.restore(); }
 function caveReset() { CAVE.burnSaid = 0; for (const a of CAVE.ants) { a.hp = a.stalker ? 30 : a.boss ? 16 : 3; a.st = 'patrol'; a.slow = 0; a.burn = 0; a.burnT = 0; a.smokeT = 0; a.scared = 0; a.lost = 0; a.p.copy(a.home); a.v.set(0, 0, 0); if (a.stalker) { a.path = []; a.pi = 0; a.repath = 0; } } for (const n of CAVE.nests) { n.used = false; n.g.children.forEach((m) => m.scale.set(1, 1.3, 1)); }
   if (!CAVE.letterMesh) { CAVE.letterMesh = []; for (let k = 0; k < 3; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(2.2); CAVE.g.add(sp); CAVE.letterMesh.push(sp); } }
   const rooms = []; for (let i = 2; i < CAVE.N - 2; i++) for (let j = 2; j < CAVE.N - 2; j++) if (!CAVE.grid[i * CAVE.N + j] && Math.hypot(i - 1, j - 1) > 6) rooms.push([i, j]);
@@ -3023,6 +3038,7 @@ setSkill(curSkill);
 }
 $('climb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); climbGo(); });
 $('stealth').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); castStealth(); });
+$('minimap').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); STAGE.mapBig = STAGE.mapBig ? 0 : 1; STAGE.mapT = 0; const cv = $('minimap'), S = STAGE.mapBig ? 430 : 132; cv.classList.toggle('big', !!STAGE.mapBig); if (cv.width !== S) { cv.width = S; cv.height = S; } say(STAGE.mapBig ? '🗺 확대 지도 — 🌀 탈출 마법문이 실제 한 지점에 표시돼요. 다시 누르면 작아져요' : '🗺 미니맵', '#cfe8ff'); });   // 🗺 미니맵 클릭 = 확대/축소
 { const b = $('hush'), on = (v) => (e) => { e.preventDefault(); e.stopPropagation(); CAVE.hush = v && CAVE.on; b.classList.toggle('on', !!CAVE.hush); if (v && CAVE.on) say('🤫 숨죽이기 — 느려지지만 발소리·발견 범위가 줄어요', '#cfe8ff'); };
   b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); }   // 🤫 꾹 누르는 동안만 숨죽여요
 { const b = $('lamp'); let lx=0, ly=0, down=false;   /* 🏮 누른 채 밀면 등불 켜진 상태로 시선전환 */

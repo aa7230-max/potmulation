@@ -12,6 +12,7 @@
 ## 폴더 구조
 - `index.html` 화면 껍데기·버튼·CSS (three는 `./lib/three/`, CDN 금지 — 앱에서 안 열림)
 - `game.js` 게임 전부 (지형·건물·스킬·보스·스토리·작아진 마법사 모드)
+- `real.js` 실사풍 재질·연기·빛·모델 (설정에서 끄면 안 불러 쓰고 예전 만화풍)
 - `linechar.js` 주인공 선 캐릭터(뮤즈) 리그·애니메이션
 - `hand_worker.js` 손 인식 워커, `voice.js` 음성 시전
 - `lib/` three.js, MediaPipe(Apache-2.0) — 수정 금지

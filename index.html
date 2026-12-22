@@ -48,6 +48,7 @@ body.touch #skp,body.touch #skyh{display:flex}
 #minimap{position:fixed;left:10px;top:34px;width:132px;height:132px;border-radius:50%;display:none;pointer-events:auto;cursor:pointer;touch-action:manipulation;z-index:6}
 #minimap.big{width:min(80vw,430px);height:min(80vw,430px);border-radius:18px;box-shadow:0 6px 30px #000c}
 #stealth{position:fixed;right:140px;bottom:212px;width:58px;height:58px;border-radius:50%;border:2px solid #9fe8ff;background:#10203acc;color:#fff;font-size:22px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #stealth small{font-size:9px;margin-top:2px}
+#hideb{position:fixed;left:50%;bottom:26%;transform:translateX(-50%);min-width:132px;height:52px;padding:0 20px;border-radius:26px;border:2px solid #cfe0ff;background:#1a1636e6;color:#fff;font-size:18px;font-weight:800;display:none;align-items:center;justify-content:center;z-index:6;animation:hbp 1s infinite alternate} #hideb.on{background:#7a2a1ae6;border-color:#ffd0b0;bottom:14%} @keyframes hbp{to{box-shadow:0 0 22px #9a8aff}}
 #hush{position:fixed;right:206px;bottom:212px;width:58px;height:58px;border-radius:50%;border:2px solid #cfe8ff;background:#10203acc;color:#fff;font-size:22px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #hush small{font-size:9px;margin-top:2px} #hush.on{background:#2a5a7acc;border-color:#fff;transform:scale(.94)}
 #lamp{position:fixed;right:140px;bottom:144px;width:58px;height:58px;border-radius:50%;border:2px solid #ffb070;background:#1a2244cc;color:#fff;font-size:22px;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1;z-index:5} #lamp small{font-size:9px;margin-top:2px}
 #stick.on{opacity:1} #stick{transition:opacity .15s;opacity:.45}
@@ -97,7 +98,7 @@ body.hand #seal{display:block}
 <div id="scope"></div>
 <div id="tools"><span id="net"></span><button id="setb" title="설정">⚙️</button><button id="inv" title="친구 초대">👥</button><button id="fpb" title="1인칭">👁</button><button id="scb" title="스코프(누르고 있기)">🔭</button><button id="bsb" title="마왕 소환">👹</button><button id="mic" title="음성 시전">🎙</button><button id="hand" title="손 모드">✋</button><button id="rst" title="리셋">↺</button></div>
 <div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 (두 번 = ✨광속) · H 하늘 고정 · (작아진 모드: V 오르기 · L 등불) · Shift 대시(모바일은 오른쪽 💨) · Q 투명 은신 · 동굴에서 X 꾹 = 🤫숨죽이기<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
-<button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><button id="stealth">👻<small>은신</small></button><button id="hush" title="꾹 누르면 숨죽이기">🤫<small>숨죽이기</small></button><canvas id="minimap" width="132" height="132" title="누르면 확대 지도 — 🌀 탈출 마법문 한 지점 표시"></canvas><div id="wheel"></div>
+<button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><button id="stealth">👻<small>은신</small></button><button id="hideb">🙈 숨기</button><button id="hush" title="꾹 누르면 숨죽이기">🤫<small>숨죽이기</small></button><canvas id="minimap" width="132" height="132" title="누르면 확대 지도 — 🌀 탈출 마법문 한 지점 표시"></canvas><div id="wheel"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
 <div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>모든 모드 통합: 🌅아침 군단→보스→🌙밤 여우불→🕳동굴탐험 개미왕 던전→🌀마법문 클리어<br>1스테이지 ☀️태양거신 · 2스테이지 🤖기계왕 · 졸트라크를 길게 누르면 대폭발</p>
@@ -108,6 +109,7 @@ body.hand #seal{display:block}
 <div class="row"><button id="updchk">🔄 업데이트 확인</button></div><div id="updst">-</div><button id="updgo" style="display:none">⬇️ 새 패치 적용</button>
 <div>모드</div><div class="row"><button data-gm="integrated" class="on">🌅⚔️ 기본→🌙 밤→🕳 동굴탐험 통합</button></div>
 <div>그래픽</div><div class="row"><button data-q="auto">자동</button><button data-q="high">고화질</button><button data-q="low">절약</button></div>
+<div class="row"><button id="setreal">🎬 실사풍</button></div>
 <div class="row"><button id="setmute">🔊</button><button id="setvib">📳</button></div>
 <div>시점 감도 <span id="sensv">1.0</span></div><input id="setsens" type="range" min="0.4" max="2" step="0.1">
 <button id="setstory">🌅 통합 스테이지 처음부터</button><button id="setclose">닫기</button></div>

@@ -458,7 +458,7 @@ function shatter_(b, origin, power, now) {
 const netS = (b, o, p, now) => { if (b.userData.id && quiet === 1) { quiet = 0; worldEv('s', b.userData.id, n1(o.x), n1(o.y), n1(o.z), Math.round(p), now); quiet = 1; } };
 let splashBudget = 0;
 function splash(p, s = 1) { burst(p, 8 + s * 6, 7, 0xdff4ff, .7, 14); if (Math.random() < .5) puff(p, 2 + s * 1.5, 0xffffff, .8); }
-function supportH(x, z, y) { let h = heightAt(x, z); for (const b of buildings) { const u = b.userData, top = b.position.y + u.h / 2; if (y !== undefined && y < top - 1.2) continue;   /* 발이 지붕 높이 근처일 때만 지붕을 딛어요 (벽 앞에서 순간이동 금지) */ if (Math.abs(x - b.position.x) < u.w / 2 + .3 && Math.abs(z - b.position.z) < u.d / 2 + .3) h = Math.max(h, top); } if (!CAVE.on) for (const s of CITY.solids) { const top = s.y + s.hy; if ((y === undefined ? s.deck : y >= top - (s.st || (s.deck ? 1.2 : .15))) && Math.abs(x - s.x) < s.hx + .3 && Math.abs(z - s.z) < s.hz + .3) h = Math.max(h, top); } return h; }
+function supportH(x, z, y) { let h = heightAt(x, z); for (const b of buildings) { const u = b.userData, top = b.position.y + u.h / 2; if (y !== undefined && y < top - 3.4) continue;   /* 발이 지붕 높이 근처일 때만 지붕을 딛어요 (벽 앞에서 순간이동 금지) */ if (Math.abs(x - b.position.x) < u.w / 2 + .3 && Math.abs(z - b.position.z) < u.d / 2 + .3) h = Math.max(h, top); } if (!CAVE.on) for (const s of CITY.solids) { const top = s.y + s.hy; if ((y === undefined ? s.deck : y >= top - (s.st || (s.deck ? 1.2 : .15))) && Math.abs(x - s.x) < s.hx + .3 && Math.abs(z - s.z) < s.hz + .3) h = Math.max(h, top); } return h; }
 /* 🏢 꺾여 넘어가는 고층 윗동도 단단해요: 기울어진 상자 그대로 밀어내요 (예전엔 부딪힘이 없어 몸이 통과했어요) */
 const SLABS = [], _sq = new THREE.Quaternion(), _sl = new THREE.Vector3(), _sn = new THREE.Vector3();
 function collideSlabs() { for (let i = SLABS.length - 1; i >= 0; i--) { const s = SLABS[i]; if (!s.parent) { SLABS.splice(i, 1); continue; } const u = s.userData; _sl.copy(P.pos).sub(s.position); _sl.y += 1; if (_sl.lengthSq() > (u.w * u.w + u.h * u.h + u.d * u.d) / 4 + 60) continue; _sq.copy(s.quaternion).invert(); _sl.applyQuaternion(_sq);
@@ -473,7 +473,7 @@ function collideBuildings(h = 0) { if (!CAVE.on && !TINY.on && !SPACE.on) collid
         P.dash = 0; P.knock = Math.min(P.knock, .25); shatter(b, hit, 30, true); impact(2); shake = .9; camKick = Math.max(camKick, .6); sfx.boom(.7); return false; }
       if ((P.dash > 0 || P.knock > 0) && P.vel.length() > 30) { shatter(b, P.pos.clone(), 30, true); impact(2); shake = .8; P.vel.multiplyScalar(.5); return true; }
       const ox = hx - Math.abs(lp.x), oy = hy - Math.abs(lp.y), oz = hz - Math.abs(lp.z);
-      if (oy < ox && oy < oz) { P.pos.y += Math.sign(lp.y || 1) * oy; if (lp.y > 0 ? P.vel.y < 0 : P.vel.y > 0) P.vel.y = 0; }
+      if ((lp.y > 0 && oy < 3.6) || (oy < ox && oy < oz)) { P.pos.y += Math.sign(lp.y || 1) * oy; if (lp.y > 0 ? P.vel.y < 0 : P.vel.y > 0) P.vel.y = 0; }
       else if (ox < oz) { P.pos.x += Math.sign(lp.x || 1) * ox; P.vel.x = 0; } else { P.pos.z += Math.sign(lp.z || 1) * oz; P.vel.z = 0; } } }
   return false;
 }
@@ -519,7 +519,7 @@ const sparks = new THREE.Points(spkGeo, new THREE.PointsMaterial({ size: .4, map
 sparks.frustumCulled = false; scene.add(sparks);
 const spk = []; let spkHead = 0; for (let i = 0; i < SPK; i++) spk.push({ p: new THREE.Vector3(0, -99, 0), v: new THREE.Vector3(), t: 1, life: 0, c: new THREE.Color(), g: 9 });
 function spark(p, v, color, life = .6, g = 9) { if (REAL) return REAL.spark(p, v, color, life, g); const s = spk[spkHead]; spkHead = (spkHead + 1) % SPK; s.p.copy(p); s.v.copy(v); s.t = 0; s.life = life; s.c.set(color); s.g = g; }
-function burst(p, n, speed, color, life = .7, g = 9) { for (let i = 0; i < n; i++) spark(p, _v2.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.3, 1.3)), color, life * rnd(.6, 1.4), g); }
+function burst(p, n, speed, color, life = .7, g = 9) { if (dtS > .021) n = Math.max(3, n >> 1); for (let i = 0; i < n; i++) spark(p, _v2.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.3, 1.3)), color, life * rnd(.6, 1.4), g); }
 function updateFX(dt) {
   if (REAL) { sparks.visible = false; return REAL.updateFX(dt); }
   for (const p of puffs) { if (!p.m.visible) continue; p.t += dt; const k = p.t / p.life;
@@ -4013,10 +4013,10 @@ function tick() {
   requestAnimationFrame(tick);
   const raw0 = Math.min(clock.getDelta(), .05); dtS = Math.abs(raw0 - dtS) < .012 ? dtS + (raw0 - dtS) * .2 : raw0; const raw = dtS; let dt = raw;   /* 프레임 간격의 작은 흔들림을 고르게 펴서 움직임이 덜덜거리지 않게 */
   // 품질 자동 조절: 2초 평균이 40fps 아래면 해상도를 낮춰요
-  fpsAcc += raw; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
+  fpsAcc += raw; fpsN++; if (fpsAcc > 1) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
     foeNear = fps < 40 ? 14 : fps > 55 ? 24 : foeNear;
     if (REAL && started && fps < 24) { REAL.slow = (REAL.slow || 0) + 1; if (REAL.slow === 14) say('🐢 화면이 느리면 ⚙️ 설정에서 🎬 실사풍을 눌러 꺼 보세요', '#ffe0a0'); } else if (REAL && REAL.slow < 14) REAL.slow = 0;
-    if (CFG.q !== 'auto') {} else if (fps < 40 && pr > .85) { pr = Math.max(.85, pr - .15); renderer.setPixelRatio(pr); resize(); if (pr <= .9) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
+    if (CFG.q !== 'auto') {} else if (fps < 45 && pr > .7) { pr = Math.max(.7, pr - .2); renderer.setPixelRatio(pr); resize(); if (pr <= 1) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
     else if (fps > 55 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); if (pr > .95 && !bloom.enabled) { bloom.enabled = true; renderer.shadowMap.enabled = true; } } }   /* 다시 빨라지면 빛번짐·그림자도 돌려놔요 */
   if (QUEST.open && !NET.on) { MUSIC.tick(AC, raw, { heat: .05, mode: 'day', on: CFG.bgm && !CFG.mute, vol: .4 }); return; }   // 📜 일지를 보는 동안은 멈춰요 (같이 할 때는 계속)
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }

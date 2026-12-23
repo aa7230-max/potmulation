@@ -1,34 +1,50 @@
 {
- "v": "1797962021",
- "note": "v41: 실사풍(켜고 끄기), 동굴 추격전·숨기 버튼, 개미왕 전장 밝게·개미 군대, 보스 자유 동작",
+ "v": "1797997355",
+ "note": "v42: 도시·칼 액션·퀘스트 안내·배경음·링크로 같이 하기 동기화",
  "files": {
   "CLAUDE.md": {
-   "bytes": 2513,
-   "sha256": "45719a02ca368ca6"
+   "bytes": 2727,
+   "sha256": "f8500e1f4d7cdc25"
   },
   "HANDOFF.md": {
-   "bytes": 17288,
-   "sha256": "73aaffd593f564f8"
+   "bytes": 19590,
+   "sha256": "a53de30e93cdcd5c"
   },
   "README.md": {
    "bytes": 848,
    "sha256": "1a89697a88c54710"
   },
+  "action.js": {
+   "bytes": 20334,
+   "sha256": "539e435b6bf2f82e"
+  },
+  "city.js": {
+   "bytes": 29995,
+   "sha256": "32a695a683086597"
+  },
   "game.js": {
-   "bytes": 512001,
-   "sha256": "0bf35dda187dab58"
+   "bytes": 567943,
+   "sha256": "8247d389ee80543a"
   },
   "hand_worker.js": {
    "bytes": 1915,
    "sha256": "7b52bf8174b75637"
   },
   "index.html": {
-   "bytes": 18000,
-   "sha256": "33f0e3a07e041226"
+   "bytes": 19907,
+   "sha256": "aa243e3c51a57f78"
   },
   "lab/hand-magnet/index.html": {
    "bytes": 18654,
    "sha256": "8de8da9f23b9ed17"
+  },
+  "lib/peerjs/LICENSE": {
+   "bytes": 1108,
+   "sha256": "9407807dba7f47a7"
+  },
+  "lib/peerjs/peerjs.min.js": {
+   "bytes": 92827,
+   "sha256": "94107a30d65c9811"
   },
   "lib/three/build/three.module.js": {
    "bytes": 1272972,
@@ -79,12 +95,28 @@
    "sha256": "53a52e430c27bc36"
   },
   "linechar.js": {
-   "bytes": 30257,
-   "sha256": "7dd9f88d58b2f648"
+   "bytes": 32070,
+   "sha256": "e54fabede589195f"
+  },
+  "music.js": {
+   "bytes": 7200,
+   "sha256": "025fe5f32be72fb9"
+  },
+  "net.js": {
+   "bytes": 7142,
+   "sha256": "09fa4aedadbdfcf0"
+  },
+  "quest.js": {
+   "bytes": 15164,
+   "sha256": "3e191173075834a0"
   },
   "real.js": {
-   "bytes": 63740,
-   "sha256": "a853cbd7e42f426b"
+   "bytes": 74917,
+   "sha256": "0c839462e0ef2290"
+  },
+  "ruins.js": {
+   "bytes": 25820,
+   "sha256": "02bf786850b80b9e"
   },
   "tools/livecheck.sh": {
    "bytes": 1188,

@@ -231,10 +231,13 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     const castK = castAge < 0.6 ? castAge / 0.6 : 1;              // 시전 진행도
     const anti = castK < 0.3 ? Math.sin(castK / 0.3 * Math.PI * 0.5) : Math.max(0, 1 - (castK - 0.3) / 0.18);   // anticipation
     const act = castK >= 0.3 && castK < 0.68 ? Math.sin((castK - 0.3) / 0.38 * Math.PI) : 0;                     // action
-    const fam = { fire: 'throw', frost: 'throw', meteor: 'throw', blackhole: 'throw', bigslash: 'slash',
+    const fam = { fire: 'throw', frost: 'throw', meteor: 'throw', blackhole: 'throw', bigslash: 'iai',
       voidgrip: 'summon', kon: 'summon', sinkhole: 'summon', domain: 'summon',
       aptdrop: 'slam', terra: 'slam', tidal: 'slam', firewave: 'slam', runebeam: 'slam', barrier: 'ward',
-      zolt: 'throw', zoltc: 'throw', cleave: 'slash', thunder: 'summon', wind: 'summon', earth: 'slam', sun: 'summon' }[M.castKey] || null;   // 이 게임 스킬들도 자세를 갖게
+      zolt: 'throw', zoltc: 'throw', cleave: 'ready', thunder: 'summon', wind: 'summon', earth: 'slam', sun: 'summon' }[M.castKey] || null;   // 이 게임 스킬들도 자세를 갖게
+    /* 🗡️ 칼질: 짧게 감았다가(0.08초) 번개처럼 휘두르고(0.12초) 끝자세를 잠깐 버텨요. combo 0 내려베기 · 1 되돌려 가로베기 · 2 돌며 올려베기 */
+    let iw = 0, is = 0; const ic = M.combo || 0; if (fam === 'iai' && castAge < 0.72) { const a = castAge, e3 = (x) => 1 - Math.pow(1 - x, 3); is = a < 0.07 ? -a / 0.07 : a < 0.2 ? -1 + 2.16 * e3((a - 0.07) / 0.13) : 1 + 0.16 * Math.exp(-(a - 0.2) * 14); iw = a < 0.05 ? a / 0.05 : a < 0.42 ? 1 : Math.max(0, 1 - (a - 0.42) / 0.3); iw = iw * iw * (3 - 2 * iw); }
+    anim.rdy = (anim.rdy || 0) + ((M.ready ? 1 : 0) - (anim.rdy || 0)) * Math.min(1, dt * 12); const rd = anim.rdy * (1 - iw), sTw = iw * is * (ic === 1 ? -0.95 : 0.95) - rd * 0.75, spin = ic === 2 && iw ? Math.max(0, Math.min(1, (castAge - 0.06) / 0.3)) : 0;
     const chLv = Math.max(0, Math.min(1, M.chargeLv || 0));
     const emoAge = M.emotionAt ? now - M.emotionAt : 99;
     const emoK = emoAge < 1.1 ? Math.sin(Math.min(1, emoAge / 1.1) * Math.PI) : 0;
@@ -266,10 +269,11 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
     [anim.lean, anim.leanVel] = spring(anim.lean, anim.leanVel, leanTarget, 55, 9, dt);
     inner.rotation.x = anim.lean - anim.skid * 0.3 + flyK * 0.32 - fallK * 0.18
       + (fam === 'slam' ? -anti * 0.22 + act * 0.34 : fam === 'throw' ? -anti * 0.16 + act * 0.2 : fam === 'summon' ? -act * 0.14 : 0)
-      - chLv * 0.12 - hurtK * 0.22;
+      - chLv * 0.12 - hurtK * 0.22 + iw * (0.16 + is * 0.16) + rd * 0.14;
     inner.rotation.z = Math.sin(t * 1.7) * 0.018 + Math.sin(anim.phase) * 0.045 * moveK + anim.bank + weightShift * 1.4
-      + (fam === 'slash' ? -anti * 0.3 + act * 0.42 : 0) + hurtK * 0.18 + getupK * 0.25;
-    inner.rotation.y = (fam === 'throw' ? -anti * 0.4 + act * 0.5 : fam === 'slash' ? -anti * 0.55 + act * 0.7 : 0) + anim.bank * 0.4;
+      + iw * is * (ic === 1 ? -0.14 : ic === 2 ? -0.3 : 0.32) + hurtK * 0.18 + getupK * 0.25;
+    inner.rotation.y = (fam === 'throw' ? -anti * 0.4 + act * 0.5 : 0) + anim.bank * 0.4 + sTw + spin * spin * (3 - 2 * spin) * Math.PI * 2;
+    inner.position.y -= iw * 0.13 + rd * 0.11; inner.position.z = iw * (0.10 + is * 0.16) - rd * 0.08;
     coat.scale.x = 1 + br * 0.045 + landSq * 0.08 + Math.abs(anim.capeFlap) * 0.03;
     coat.rotation.z = Math.max(-0.14, Math.min(0.14, anim.capeFlap * 0.05 + Math.sin(t * 3.1 - 0.9) * 0.012));   // 코트 자락 펄럭임(어깨 고정, 상한)
     coat.rotation.x = Math.max(-0.1, Math.min(0.42, anim.capeFlap * 0.12 + dashK * 0.22 + moveK * 0.06));
@@ -301,8 +305,9 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
       A.wr.rotation.z = A.sx * Math.sin(t * 1.8 + i) * 0.08;
       // 🎭 시전 자세(스킬 계열별) + 차징 자세 + 감정 — 기본 스윙 위에 얹어요
       if (fam === 'throw' && i === 1) { A.sh.rotation.x += anti * 1.15 - act * 1.9; A.el.rotation.x += anti * 0.7 - act * 0.5; }
-      else if (fam === 'slash') { A.sh.rotation.x += -anti * 1.3 + act * 1.7; A.sh.rotation.z += A.sx * (anti * 0.5 - act * 0.7); }
-      else if (fam === 'summon') { A.sh.rotation.x += -anti * 0.5 - act * 1.55; A.sh.rotation.z += A.sx * (0.25 + act * 0.45); A.el.rotation.x += -act * 0.4; }
+      if (iw > 0) { const k = 1 - iw; if (i === 1) { const X = ic === 0 ? -1.25 + is * 1.45 : ic === 1 ? -1.5 : -1.2 - is * 1.55, Z = ic === 0 ? 0.55 - is * 1.0 : ic === 1 ? -0.95 + is * 1.15 : 0.35 + is * 0.15; A.sh.rotation.x = A.sh.rotation.x * k + X * iw; A.sh.rotation.z = A.sh.rotation.z * k + A.sx * Z * iw; A.el.rotation.x = A.el.rotation.x * k + (is < 0.6 ? -0.75 - is * 0.5 : -0.12) * iw; A.wr.rotation.x = A.wr.rotation.x * k + (0.5 - is * 0.7) * iw; } else { A.sh.rotation.x = A.sh.rotation.x * k + (0.7 - is * 0.5) * iw; A.sh.rotation.z = A.sh.rotation.z * k + A.sx * (0.85 + is * 0.3) * iw; A.el.rotation.x = A.el.rotation.x * k - 0.7 * iw; } }
+      if (rd > 0.01) { if (i === 1) { A.sh.rotation.x += rd * 0.9; A.sh.rotation.z += A.sx * rd * 0.35; A.el.rotation.x -= rd * 0.9; } else { A.sh.rotation.x -= rd * 0.8; A.el.rotation.x -= rd * 0.9; } }
+      if (fam === 'summon') { A.sh.rotation.x += -anti * 0.5 - act * 1.55; A.sh.rotation.z += A.sx * (0.25 + act * 0.45); A.el.rotation.x += -act * 0.4; }
       else if (fam === 'slam') { A.sh.rotation.x += -anti * 1.7 + act * 1.5; A.el.rotation.x += anti * 0.5; }
       else if (fam === 'ward') { A.sh.rotation.x += -act * 0.95; A.sh.rotation.z += -A.sx * act * 0.55; A.el.rotation.x += -act * 0.8; }
       if (chLv > 0) {   // 차징: 팔을 뒤로 당겨 부들부들, 손가락이 주문처럼 꿈틀
@@ -341,10 +346,10 @@ export function createLineHero(THREE, color = 0x2b6cff, cls = 'mage', s = 1) {
       [anim.legSwing[i], anim.legVel[i]] = spring(anim.legSwing[i], anim.legVel[i], target, 85, 10, dt);
       const sw = anim.legSwing[i];
       const amp = (0.55 + runK * 0.75) * (1 + (RS - 1) * runK);         // 달릴수록 보폭 크게
-      L.hip.rotation.x = sw * amp - dashK * 0.3 + flyK * 0.35 + fallK * Math.sin(t * 11 + i * Math.PI) * 0.5;
+      L.hip.rotation.x = sw * amp - dashK * 0.3 + flyK * 0.35 + fallK * Math.sin(t * 11 + i * Math.PI) * 0.5 + (i ? -0.85 : 0.7) * (iw * (0.55 + 0.45 * Math.abs(is)) + rd * 0.6);   // 런지
       // 무릎: 다리가 뒤로 차인 뒤 접혀 앞으로 넘어올 때 가장 많이 굽어요
       const kneeBend = Math.max(0, Math.sin(ph - 2.1)) ** 1.4;
-      L.knee.rotation.x = kneeBend * (0.35 + legK * 0.7 + runK * 0.85 * gndK) * (1 + (RS - 1) * 0.8 * runK) + landSq * 0.55 + flyK * 0.3 + (1 - gndK) * 0.35;
+      L.knee.rotation.x = kneeBend * (0.35 + legK * 0.7 + runK * 0.85 * gndK) * (1 + (RS - 1) * 0.8 * runK) + landSq * 0.55 + flyK * 0.3 + (1 - gndK) * 0.35 + (iw + rd * 0.8) * (i ? 0.75 : 0.25);
       L.hip.scale.y = 1 + Math.abs(sw) * 0.13 * legK - landSq * 0.12;   // 허벅지 늘어남/눌림
       L.knee.scale.y = 1 + kneeBend * 0.1 * runK;                       // 정강이 탄성
       // 발목: 접지 때 뒤꿈치→발바닥 롤, 차기 때 발끝으로 밀어요

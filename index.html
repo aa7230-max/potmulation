@@ -18,7 +18,7 @@ body.lock #cross::after{background:#ff2a2a;width:5px;height:5px;margin:-2.5px}
 .dmg{position:fixed;left:0;top:0;pointer-events:none;font:900 18px system-ui;text-shadow:0 2px 0 #000,0 0 8px #000;opacity:0;z-index:5;will-change:transform}
 #sk button.red::after{background:conic-gradient(#ff2a10 calc(var(--ch,0)*360deg),transparent 0)!important}
 #sk button.red{box-shadow:0 0 12px #ff3a20}
-#say{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(14px,4.4vw,22px);font-weight:800;letter-spacing:1px;line-height:1.3;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s;pointer-events:none;white-space:normal;width:max-content;max-width:92vw;text-align:center;word-break:keep-all}
+#say{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(14px,4.4vw,22px);font-weight:800;letter-spacing:1px;line-height:1.3;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s;pointer-events:none;white-space:normal;width:max-content;max-width:92vw;text-align:center;word-break:keep-all;padding:7px 30px;box-sizing:border-box;border-radius:30px;background:linear-gradient(90deg,#0000,#050a16b8 14%,#050a16b8 86%,#0000)}
 #heard{position:fixed;left:50%;top:calc(18% + 34px);transform:translateX(-50%);font-size:13px;color:#cdf;opacity:.8;pointer-events:none;text-shadow:0 1px 3px #000}
 #tools{position:fixed;top:8px;right:8px;display:flex;gap:6px;z-index:6}
 #tools button,#move button,#sk button{border:1px solid #fff5;background:#0007;color:#fff;border-radius:50%;font-weight:700;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
@@ -65,15 +65,22 @@ body.touch #skp,body.touch #skyh{display:flex}
 #knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#fff5}
 body.touch #stick{display:block} body.touch #help{display:none}
 #help{position:fixed;left:10px;bottom:10px;font-size:12px;line-height:1.5;color:#fffb;pointer-events:none;text-shadow:0 1px 2px #000}
-#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#000c;gap:10px;z-index:5;text-align:center;padding:20px}
-#start h1{margin:0;font-size:30px;letter-spacing:3px}
-#start p{margin:0;opacity:.8;font-size:14px;line-height:1.6}
-#start .mode{width:230px;padding:13px;border-radius:14px;border:1px solid #9ff0ff88;background:#0a1a24cc;color:#fff;font-size:17px;font-weight:700}
+#start{position:fixed;inset:0;display:flex;align-items:flex-end;background:linear-gradient(90deg,#040814b0,#04081440 42%,#0000 68%),linear-gradient(180deg,#0000 30%,#04081480 62%,#040814e6);z-index:7;text-align:left}
+#start .in{padding:0 7vw 9vh;max-width:640px;animation:up 1.1s cubic-bezier(.2,.8,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(26px)}}
+#start .ey{margin:0;font-size:15px;font-weight:700;color:#ffc277;text-shadow:0 1px 6px #000c}
+#start h1{margin:2px 0 8px;font-size:clamp(44px,8.4vw,92px);font-weight:900;line-height:1.02;letter-spacing:-2px;text-shadow:0 6px 40px #000a}
+#start .ld{margin:0 0 20px;font-size:clamp(14px,1.7vw,18px);line-height:1.65;color:#e4ecf8;word-break:keep-all;text-shadow:0 1px 8px #000}
+#start .bt{display:flex;gap:10px;flex-wrap:wrap}
+#start .mode{padding:15px 30px;border-radius:12px;border:0;background:#ffb45a;color:#1c0f00;font-size:18px;font-weight:800}#start .mode.sub{background:#ffffff1f;color:#fff;border:1px solid #ffffff40}
+body.menu #tools,body.menu #sk,body.menu #ud,body.menu #skp,body.menu #skyh,body.menu #stick,body.menu #hpw,body.menu #cross,body.menu #help,body.menu #top,body.menu #minimap,body.menu #say{display:none!important}
+#tools button.x{display:none}#tools.open button.x,#tools button.x.on{display:block}#more{font-size:20px!important;line-height:1}
+#sk #cutb{width:60px;height:60px;font-size:22px;background:#24506bcc;border-color:#d4f1ff;touch-action:none}#sk #cutb small{font-size:9px}
+@media (max-width:720px){#start .in{padding:0 22px 26px}}@media (max-width:480px){#stick{left:8px;width:96px;height:96px}#sk{gap:5px}#sk #cutb{position:absolute;right:122px;bottom:86px}}#sk button.dn{filter:brightness(1.35);transform:scale(.94)}
 #story{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;padding:0 18px 110px;background:linear-gradient(transparent 35%,#000d 75%);z-index:6;text-align:center}
 #stt{font-size:22px;font-weight:900;color:#ffe08a;letter-spacing:1px} #stl{font-size:17px;line-height:1.6;max-width:560px} #stp{opacity:.6;font-size:12px} #story small{opacity:.5}
 #invp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;gap:8px;align-items:stretch;width:min(320px,86vw);padding:16px;border-radius:16px;background:#0b1622f2;border:1px solid #9ff0ff66;z-index:7;text-align:center;font-size:14px}
 #invp button{padding:10px;border-radius:10px;border:1px solid #9ff0ff55;background:#123040;color:#fff;font-size:15px;font-weight:700} #invp input{padding:9px;border-radius:9px;border:1px solid #9ff0ff44;background:#061018;color:#fff;font-size:14px;text-align:center}
-#invp p{margin:4px 0;opacity:.7} #invcode{font-weight:900;font-size:20px;letter-spacing:3px;color:#ffe08a} #invhost{display:flex;flex-direction:column;gap:6px}
+#invp b{font-size:18px} #invp .big{padding:15px;background:#ffb45a;color:#1c0f00;border:0;font-size:16px} #invp .big:disabled{opacity:.5} #invp small{opacity:.75;line-height:1.5} #invp .jn{display:flex;gap:6px} #invp .jn input{flex:1;min-width:0} #invp p{margin:2px 0;opacity:.85} #invcode{font-weight:900;font-size:20px;letter-spacing:3px;color:#ffe08a} #invhost{display:flex;flex-direction:column;gap:6px}
 #setp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;gap:7px;width:min(330px,88vw);max-height:92vh;overflow-y:auto;padding:14px;border-radius:16px;background:#0b1622f5;border:1px solid #9ff0ff66;z-index:8;text-align:center;font-size:13px}
 #setp button{padding:9px;border-radius:10px;border:1px solid #9ff0ff55;background:#123040;color:#fff;font-size:14px;font-weight:700;flex:1} #setp button.on{background:#2a7a9a;border-color:#9ff0ff}
 #setp .row{display:flex;gap:6px} #updst{opacity:.85;font-size:12px} #setb.dot::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#ff3a3a} #setb{position:relative}
@@ -96,13 +103,13 @@ body.hand #seal{display:block}
 <div id="hpw">HP<div id="hp"><i id="hpfill"></i></div></div>
 <div id="bossbar"><span id="bossname">👹 거인 마왕</span><div><i id="bossfill"></i></div></div>
 <div id="scope"></div>
-<div id="tools"><span id="net"></span><button id="setb" title="설정">⚙️</button><button id="inv" title="친구 초대">👥</button><button id="fpb" title="1인칭">👁</button><button id="scb" title="스코프(누르고 있기)">🔭</button><button id="bsb" title="마왕 소환">👹</button><button id="mic" title="음성 시전">🎙</button><button id="hand" title="손 모드">✋</button><button id="rst" title="리셋">↺</button></div>
+<div id="tools"><span id="net"></span><button id="setb" title="설정">⚙️</button><button id="inv" title="친구 초대">👥</button><button id="jrn" title="모험 일지">📜</button><button id="more" title="더보기">⋯</button><button class="x" id="fpb" title="1인칭">👁</button><button class="x" id="scb" title="스코프(누르고 있기)">🔭</button><button class="x" id="bsb" title="마왕 소환">👹</button><button class="x" id="mic" title="음성 시전">🎙</button><button class="x" id="hand" title="손 모드">✋</button><button class="x" id="rst" title="리셋">↺</button></div>
 <div id="help">WASD 이동 · 마우스 시점 · Space 위 / Ctrl 아래 (두 번 = ✨광속) · H 하늘 고정 · (작아진 모드: V 오르기 · L 등불) · Shift 대시(모바일은 오른쪽 💨) · Q 투명 은신 · 동굴에서 X 꾹 = 🤫숨죽이기<br>좌클릭(또는 F) 짧게 졸트라크 · 길게 기 모아 대폭발 · 1 불꽃(길게 끝까지=☀️태양) · 2 블랙홀 · 3 콘 · 4 아파트 낙하 · 5 싱크홀 · 6 영역전개 · 7 결계 · 8 베기(누르고 1초 동안 마우스 왼쪽 버튼 누른 채 그으면 그 모양대로) · 9 번개 · 0 중력(누르면 모으고 떼면 던짐) · E 대지 · V 1인칭 · 우클릭 스코프 켜기/끄기 · B 마왕 소환 · R 리셋<br>🎙 음성: 기술 이름이나 번호("3번", "0번 졸트라크", "풀차지")</div>
 <button id="ud"><b>▲</b><b>▼</b></button><button id="skp" title="스킬 고르기">🎯<small>스킬</small></button><button id="skyh" title="누르고 있으면 하늘에 떠 있어요">☁️<small>고정</small></button><button id="climb">⤴<small>오르기</small></button><button id="lamp">🏮<small>등불</small></button><button id="stealth">👻<small>은신</small></button><button id="hideb">🙈 숨기</button><button id="hush" title="꾹 누르면 숨죽이기">🤫<small>숨죽이기</small></button><canvas id="minimap" width="132" height="132" title="누르면 확대 지도 — 🌀 탈출 마법문 한 지점 표시"></canvas><div id="wheel"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
-<div id="start"><h1>팟뮤레이션</h1><p style="letter-spacing:2px;opacity:.6">ZOLTRAAK</p><p>모든 모드 통합: 🌅아침 군단→보스→🌙밤 여우불→🕳동굴탐험 개미왕 던전→🌀마법문 클리어<br>1스테이지 ☀️태양거신 · 2스테이지 🤖기계왕 · 졸트라크를 길게 누르면 대폭발</p>
-<button class="mode" data-mode="integrated">🌅 통합 스테이지 시작</button></div>
+<div id="start"><div class="in"><p class="ey">잿빛 교단이 하늘에 금을 냈다</p><h1>팟뮤레이션</h1><p class="ld">너는 이 도시에 남은 마지막 마법사. 빌딩 숲을 날고, 베고, 무너뜨리며 하늘이 다시 닫힐 때까지 하루하루를 버텨라.</p>
+<div class="bt"><button class="mode" data-mode="integrated">모험 시작</button><button class="mode sub" data-mode="friend">친구와 같이 하기</button></div></div></div>
 <div id="story"><div id="stt"></div><div id="stl"></div><div id="stp"></div><small>탭해서 계속</small></div><div id="goal"></div><div id="nova" style="position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3;transition:background .4s"></div>
 <div id="setp"><b>⚙️ 설정</b>
 <button id="setinv">👥 친구 초대하기</button><button id="setapp">📲 친구에게 앱 링크 보내기</button>
@@ -110,12 +117,16 @@ body.hand #seal{display:block}
 <div>모드</div><div class="row"><button data-gm="integrated" class="on">🌅⚔️ 기본→🌙 밤→🕳 동굴탐험 통합</button></div>
 <div>그래픽</div><div class="row"><button data-q="auto">자동</button><button data-q="high">고화질</button><button data-q="low">절약</button></div>
 <div class="row"><button id="setreal">🎬 실사풍</button></div>
-<div class="row"><button id="setmute">🔊</button><button id="setvib">📳</button></div>
+<div class="row"><button id="setmute">🔊</button><button id="setbgm">🎵</button><button id="setvib">📳</button></div>
+<button id="setvfly">🕊️</button>
 <div>시점 감도 <span id="sensv">1.0</span></div><input id="setsens" type="range" min="0.4" max="2" step="0.1">
 <button id="setstory">🌅 통합 스테이지 처음부터</button><button id="setclose">닫기</button></div>
-<div id="invp"><b>👥 친구 초대</b>
-<div id="invhost" style="display:none"><button id="invmake">방 만들기</button><p>또는 받은 코드로 참가</p><input id="invin" maxlength="8" placeholder="방 코드" autocomplete="off"><button id="invjoin">참가</button></div>
-<div>방 코드 <span id="invcode">-</span></div><input id="invurl" readonly><button id="invshare">🔗 링크 보내기</button><button id="netmode">🤝 협동</button><small>방장이 협동 ⇄ 대전을 바꿀 수 있어요 · 최대 3명</small><button id="invclose">닫기</button></div>
+<div id="invp"><b>친구와 같이 하기</b><p id="invst"></p>
+<button id="invshare" class="big">🔗 초대 링크 보내기</button><small>친구가 링크를 열면 바로 이 방으로 들어와요. 최대 3명.</small>
+<input id="invurl" readonly><div>방 코드 <span id="invcode">-</span></div>
+<button id="netmode">🤝 협동 중 · 대전으로</button>
+<div class="jn"><input id="invin" maxlength="8" placeholder="받은 방 코드" autocomplete="off"><button id="invjoin">들어가기</button></div>
+<button id="invclose">닫기</button></div>
 <script type="importmap">
 {"imports":{"three":"./lib/three/build/three.module.js",
 "three/addons/":"./lib/three/jsm/"}}

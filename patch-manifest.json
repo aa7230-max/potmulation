@@ -1,14 +1,14 @@
 {
- "v": "1798031788",
- "note": "v43: 숨은 기술 2개·시민·다리 충돌·불타는 폐허 도시",
+ "v": "1798035876",
+ "note": "v44: 우주·지구를 삼키는 영역전개·운석밭 마법문, 손 모드 두 손 영역전개, 베기 중 시선 이동, 고층 통과·침수 수정",
  "files": {
   "CLAUDE.md": {
-   "bytes": 2781,
-   "sha256": "321578d074f2a13f"
+   "bytes": 2856,
+   "sha256": "6496e13c6c0227ff"
   },
   "HANDOFF.md": {
-   "bytes": 21075,
-   "sha256": "218fbb72a6faa5ea"
+   "bytes": 23674,
+   "sha256": "08710543b6fc19b4"
   },
   "README.md": {
    "bytes": 848,
@@ -27,12 +27,12 @@
    "sha256": "8b52d03f03154c2d"
   },
   "game.js": {
-   "bytes": 591687,
-   "sha256": "ddb331ef334d149c"
+   "bytes": 635486,
+   "sha256": "493b5f8659b63848"
   },
   "hand_worker.js": {
-   "bytes": 1915,
-   "sha256": "7b52bf8174b75637"
+   "bytes": 2237,
+   "sha256": "4757aade5d889364"
   },
   "index.html": {
    "bytes": 19907,
@@ -111,16 +111,24 @@
    "sha256": "09fa4aedadbdfcf0"
   },
   "quest.js": {
-   "bytes": 15164,
-   "sha256": "3e191173075834a0"
+   "bytes": 16062,
+   "sha256": "9d7699bccb639eff"
   },
   "real.js": {
-   "bytes": 76918,
-   "sha256": "ab6ddb1edb73ecb0"
+   "bytes": 77083,
+   "sha256": "57fde79534ed26ab"
+  },
+  "reaper.js": {
+   "bytes": 12929,
+   "sha256": "ad6f177fa26ca357"
   },
   "ruins.js": {
    "bytes": 25820,
    "sha256": "02bf786850b80b9e"
+  },
+  "space.js": {
+   "bytes": 18089,
+   "sha256": "f660f24ae767af15"
   },
   "tools/livecheck.sh": {
    "bytes": 1188,

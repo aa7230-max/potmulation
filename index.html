@@ -8,7 +8,7 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;color:#fff}
 #c{display:block;width:100%;height:100%}
-#fx{position:fixed;inset:0;pointer-events:none}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:transparent}
 #top{position:fixed;top:8px;left:0;right:0;display:flex;justify-content:center;font-size:12px;color:#fffa;pointer-events:none}
 #cross{position:fixed;left:50%;top:45%;width:14px;height:14px;margin:-7px;border:1px solid #fff8;border-radius:50%;pointer-events:none;transition:all .12s}
 #cross::after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:#fff}
@@ -18,8 +18,8 @@ body.lock #cross::after{background:#ff2a2a;width:5px;height:5px;margin:-2.5px}
 .dmg{position:fixed;left:0;top:0;pointer-events:none;font:900 18px system-ui;text-shadow:0 2px 0 #000,0 0 8px #000;opacity:0;z-index:5;will-change:transform}
 #sk button.red::after{background:conic-gradient(#ff2a10 calc(var(--ch,0)*360deg),transparent 0)!important}
 #sk button.red{box-shadow:0 0 12px #ff3a20}
-#say{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(14px,4.4vw,22px);font-weight:800;letter-spacing:1px;line-height:1.3;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s;pointer-events:none;white-space:normal;width:max-content;max-width:92vw;text-align:center;word-break:keep-all;padding:7px 30px;box-sizing:border-box;border-radius:30px;background:linear-gradient(90deg,#0000,#050a16b8 14%,#050a16b8 86%,#0000)}
-#heard{position:fixed;left:50%;top:calc(18% + 34px);transform:translateX(-50%);font-size:13px;color:#cdf;opacity:.8;pointer-events:none;text-shadow:0 1px 3px #000}
+#say{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(14px,4.4vw,22px);font-weight:800;letter-spacing:1px;line-height:1.3;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s;pointer-events:none;white-space:normal;width:max-content;max-width:92vw;text-align:center;word-break:keep-all;padding:7px 12px;box-sizing:border-box;background:transparent;text-shadow:0 2px 8px #000,0 0 22px #000c}
+#heard{position:fixed;left:50%;top:calc(18% + 34px);transform:translateX(-50%);font-size:13px;color:#cdf;opacity:.85;pointer-events:none;text-shadow:0 1px 3px #000,0 0 14px #000c;background:transparent;max-width:92vw;text-align:center;word-break:keep-all}
 #tools{position:fixed;top:8px;right:8px;display:flex;gap:6px;z-index:6}
 #tools button,#move button,#sk button{border:1px solid #fff5;background:#0007;color:#fff;border-radius:50%;font-weight:700;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #tools{flex-wrap:wrap;justify-content:flex-end;max-width:240px}

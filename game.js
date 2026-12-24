@@ -1546,6 +1546,7 @@ function hurtPlayer(dmg, v, pw) {
   else if (v) knockPlayer(v, CAVE.on ? Math.min(pw || .3, .45) : pw); if (CAVE.on) CAVE.hurtT = .35;   // 동굴에선 멀리 날아가지 않게
   P.hp = Math.max(0, P.hp - dmg); hudHp();
   if (P.hp <= 0 && CAVE.on) { P.down = 1.7; CAVE.caught = true; CAVE.hid = null; impact(3); slowmo = .5; say('💫 붙잡혔다… 마지막으로 지나온 벽 틈에서 다시!', '#ffaaaa'); return; }   // 동굴 추격전은 처음부터가 아니라 가까운 틈에서 이어 해요
+  if (P.hp <= 0 && typeof FIN !== 'undefined' && FIN.on && FIN.phase === 'fight') { P.down = 2.2; FIN.retry = 1; impact(3); slowmo = .5; say('💫 쓰러졌다… 마지막 해골전부터 다시 도전!', '#ffaaaa'); return; }
   if (P.hp <= 0 && NET.on) { P.down = 6; impact(3); slowmo = .4; say('💫 쓰러졌다… 친구가 버티는 동안 6초 뒤 다시 일어나요', '#ffaaaa'); return; }
   if (P.hp <= 0) { P.down = 999; impact(3); slowmo = .6; say('💫 쓰러졌다…', '#ffaaaa'); setTimeout(earthBoom, 900); }   /* 체력이 다하면 지구가 폭발하며 게임 끝 */
 }
@@ -1555,7 +1556,7 @@ function castBarrier() {
   barrierRing.rotation.x = -Math.PI / 2; barrierRing.scale.setScalar(9); scene.add(barrierRing);
 }
 function updateBarrier(raw) {
-  if (P.down > 0) { P.down -= raw; if (P.down <= 0) { P.hp = 100; hudHp(); P.vel.set(0, 0, 0); if (CAVE.on && CAVE.caught) { CAVE.caught = false; const c = CAVE.cp || CAVE.start; clearPursuers(); STAGE.pursT = 4; P.knock = 0; P.pos.set(c.x, caveH(c.x, c.z), c.z); say('🏃 정신 차렸다 — 따라붙기 전에 뛰어!', '#bff4ff'); } else { P.pos.y += 3; say('✨ 다시 일어났어요', '#bff4ff'); } } }
+  if (P.down > 0) { P.down -= raw; if (P.down <= 0) { P.hp = 100; hudHp(); P.vel.set(0, 0, 0); if (CAVE.on && CAVE.caught) { CAVE.caught = false; const c = CAVE.cp || CAVE.start; clearPursuers(); STAGE.pursT = 4; P.knock = 0; P.pos.set(c.x, caveH(c.x, c.z), c.z); say('🏃 정신 차렸다 — 따라붙기 전에 뛰어!', '#bff4ff'); } else if (typeof FIN !== 'undefined' && FIN.retry) { FIN.retry = 0; finRetry(); } else { P.pos.y += 3; say('✨ 다시 일어났어요', '#bff4ff'); } } }
   barrierHit = Math.max(0, barrierHit - raw);
   if (barrier <= 0) { if (barrierMesh.visible) { barrierMesh.visible = false; if (barrierRing) { killMesh(barrierRing); barrierRing = null; } } return; }
   barrier -= raw; barrierMesh.visible = true;
@@ -2827,19 +2828,60 @@ function eatEarth(late) { if (!SPACE.on || SPACE.dead || SPACE.eat) return; if (
 function spaceDeadNow() { SPACE.dead = true; SPACE.eat = false; SPC.setDead(true); rockField(true); spaceGateMake(); }   // 늦게 들어온 친구: 연출 없이 운석밭부터
 
 /* ---------- 💀🏁 마지막 영역전개 해골 (v46) — 2스테이지 개미군단까지 깨면 우주에서 싸우고, 이기면 다른 우주로 날아가 엔딩 ---------- */
-const FIN = { on: false, done: false, phase: '', hp: 0, max: 700, t: 0, atkT: 3, rp: null, g: null, proxy: null, orbs: [], el: null, saidHalf: 0 };
+const FIN = { on: false, done: false, phase: '', hp: 0, max: 950, t: 0, atkT: 3, rp: null, g: null, proxy: null, orbs: [], rocks: [], planets: [], pat: 0, grab: null, retry: 0, el: null, saidHalf: 0 };
 function finHud() { if (!FIN.on) return; $('bossbar').style.display = 'block'; $('bossname').textContent = '💀 마지막 영역전개 해골'; $('bossfill').style.width = Math.max(0, FIN.hp / FIN.max * 100).toFixed(1) + '%'; }
-function finalEnter() { if (FIN.on || FIN.done) return; FIN.on = true; FIN.phase = 'fight'; FIN.hp = FIN.max; FIN.t = 0; FIN.atkT = 3.2; FIN.saidHalf = 0; FIN.orbs.length = 0;
+function finalEnter() { if (FIN.on || FIN.done) return; FIN.on = true; FIN.phase = 'fight'; FIN.hp = FIN.max; FIN.t = 0; FIN.atkT = 2.4; FIN.saidHalf = 0; FIN.pat = 0; FIN.grab = null; FIN.retry = 0; FIN.orbs.length = 0; FIN.rocks.length = 0;
   STAGE.phase = 'final'; setDay(); if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   armyClear(); clearEnemies(); impact(3); screenShatter(); sfx.domain(); shake = Math.max(shake, 1.2);
   say('💀 개미군단을 다 깼다… 마지막 영역이 우주에 펼쳐진다!', '#ff8a7a');
   spaceEnter();   // 우주로 — 지구는 발밑에, 해골은 정면에
   const rp = FIN.rp = reaperPool.pop() || REAPER.make(), g = FIN.g = rp.g;
-  g.scale.setScalar(17); g.position.set(0, SPC.C.y + 6, -135); g.rotation.set(0, 0, 0); rp.head.rotation.set(0, 0, 0); rp.open(.7); rp.glare(1.4); scene.add(g);
+  g.scale.setScalar(34); g.position.set(0, SPC.C.y + 26, -380); P.pitch = .06; finPlanets(); g.rotation.set(0, 0, 0); rp.head.rotation.set(0, 0, 0); rp.open(.7); rp.glare(1.4); scene.add(g);
   if (!FIN.proxy) { FIN.proxy = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, fog: false })); FIN.proxy.userData = { r: 1.05, mult: 1.4 }; FIN.proxy.frustumCulled = false; }
-  FIN.proxy.scale.setScalar(26); FIN.proxy.position.copy(g.position); scene.add(FIN.proxy);
+  FIN.proxy.scale.setScalar(52); FIN.proxy.position.copy(g.position); scene.add(FIN.proxy);
   P.hp = 100; hudHp(); finHud();
   setTimeout(() => { if (FIN.on && FIN.phase === 'fight') say('💀 마지막 영역전개 해골 — 내 영역전개는 막혔다! 다른 마법으로 쓰러뜨려라', '#ffb0a0'); }, 2600); }
+
+function finPlanets() {   // 🌌 해골 주변을 도는 작은 행성들 — 부숴서 운석으로 던져요 (새 파일 0개)
+  for (const q of FIN.planets) scene.remove(q.m); FIN.planets.length = 0;
+  const cols = [0x7a9ac8, 0xc87a5a, 0x8ac88a, 0xb89ad8, 0xd8c88a, 0x6ac8c0];
+  for (let i = 0; i < 6; i++) { const r = rnd(9, 17), m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), new THREE.MeshStandardMaterial({ color: cols[i], roughness: .9, flatShading: true }));
+    m.frustumCulled = false; scene.add(m); FIN.planets.push({ m, r, a: i / 6 * 6.283, rad: rnd(270, 430), h: rnd(-90, 110), sp: rnd(.05, .11) * (i % 2 ? -1 : 1), hp: 3 }); } }
+function finClearShots() { finClearShots(); for (const q of FIN.planets) scene.remove(q.m); FIN.planets.length = 0;
+  for (const o of FIN.rocks) { scene.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); } FIN.rocks.length = 0; FIN.grab = null; }
+function finRetry() {   // 💀 죽으면 처음부터가 아니라 이 해골전에서 다시 도전 (해골 체력도 회복)
+  if (!FIN.on || FIN.phase !== 'fight') return; finClearShots(); FIN.hp = FIN.max; FIN.saidHalf = 0; FIN.atkT = 3.2; FIN.pat = 0;
+  if (FIN.g) FIN.g.position.set(0, SPC.C.y + 26, -380); finPlanets();
+  P.pos.copy(SPC.C).setY(SPC.C.y - 40); P.vel.set(0, 10, 0); P.yaw = 0; P.pitch = .06; P.hp = 100; hudHp(); finHud();
+  say('💀 다시 도전 — 마지막 해골전부터!', '#ffe9a8'); }
+function finMeteor() {   // ☄️ 행성 하나를 부숴 운석 조각으로 던져요
+  const g = FIN.g, alive = FIN.planets.filter((q) => q.hp > 0); if (!g || !alive.length) { finPlanets(); return; }
+  const q = alive[(Math.random() * alive.length) | 0]; q.hp = 0; q.m.visible = false;
+  burst(q.m.position, isTouch ? 90 : 150, 30, 0xffa050, 1.1, 0); shockRing(q.m.position.clone(), q.r * 4, 0xffb060); sfx.boom(1.2); shake = Math.max(shake, .7);
+  say('☄️ 해골이 행성을 부숴 운석을 던진다 — 피해라!', '#ffb0a0');
+  const n = FIN.hp < FIN.max / 2 ? 7 : 5;
+  for (let i = 0; i < n; i++) { const r = rnd(2.6, 5.2), m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), new THREE.MeshStandardMaterial({ color: 0x8a6a55, roughness: 1, flatShading: true, emissive: 0x903010, emissiveIntensity: .55 }));
+    m.position.copy(q.m.position).add(_v.set(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8))); m.frustumCulled = false; scene.add(m);
+    const tgt = P.pos.clone().add(_v.set(rnd(-14, 14), rnd(-6, 8), rnd(-14, 14)));
+    FIN.rocks.push({ m, r, v: tgt.sub(m.position).normalize().multiplyScalar(rnd(88, 110)), t: 0, spin: rnd(-3, 3) }); } }
+function finZolt() {   // ⚡ 해골의 졸트라크: 검붉은 마법진 → 굵은 빔 (예고 보고 피하기)
+  const g = FIN.g; if (!g) return; sfx.domain(); say('⚡💀 해골의 졸트라크 — 옆으로 피해라!', '#ff7060');
+  const from = g.position.clone().add(_v.set(0, 26, 0)), dir0 = P.pos.clone().sub(from).normalize();
+  const circ = makeCircle(from.clone().addScaledVector(dir0, 34), dir0, 17, 0xff4030);
+  let t = 0, fired = false; const shots = FIN.hp < FIN.max / 2 ? 3 : 2;
+  spells.push({ update(dt) { t += dt; circ.rotateZ(dt * 4); circ.material.opacity = Math.min(1, t * 5);
+    if (!fired && t > .85) { fired = true; killMesh(circ);
+      for (let i = 0; i < shots; i++) setTimeout(() => { if (!FIN.on || FIN.phase !== 'fight') return;
+        const a = g.position.clone().add(_v.set(rnd(-20, 20), rnd(8, 34), 0)), tgt = P.pos.clone().add(_v.set(rnd(-5, 5), rnd(-2, 3), rnd(-5, 5)));
+        const d = tgt.clone().sub(a).normalize(), end = a.clone().addScaledVector(d, 430);
+        const beam = beamMesh(a, end, 2.4, 0xff3020, .8), core = beamMesh(a, end, .9, 0xffffff, 1); sfx.beam(); shake = Math.max(shake, .8);
+        const rel = _t1.copy(P.pos).sub(a), al = rel.dot(d);
+        if (al > 0 && al < 430 && rel.addScaledVector(d, -al).length() < 6.5) hurtPlayer(26, d, 1.5);
+        burst(tgt, 60, 22, 0xff6a3a, .8, 0); fadeMeshes([beam, core], .5); }, i * 420); }
+    return t < 1.1; } }); }
+function finGrab() {   // 🦴 손을 뻗어 뭉개기: 손이 날아와 움켜쥐어요 (예고 후 닫힘)
+  const g = FIN.g; if (!g) return; say('🦴 해골이 손을 뻗어 뭉개려 한다 — 대시로 빠져라!', '#ffb0a0'); sfx.domain();
+  FIN.grab = { side: Math.random() < .5 ? 0 : 1, t: 0, at: P.pos.clone(), hit: false }; }
 function finHit(n, pos, kind = 'hole') { if (!FIN.on || FIN.phase !== 'fight' || !(n > 0)) return;
   FIN.hp -= n; burst(pos, 24 + n * .5, 15, 0xff5a2a, .65); dmgPop(n, pos, kind === 'cut' ? '#dff4ff' : '#ffd36a'); shake = Math.max(shake, .35);
   if (FIN.hp <= FIN.max / 2 && !FIN.saidHalf) { FIN.saidHalf = 1; say('💀 해골이 갈라진다 — 반 왔다! 몰아쳐라', '#ffb080'); impact(2); }
@@ -2854,7 +2896,7 @@ function finalWin() { if (FIN.phase !== 'fight') return; FIN.phase = 'ending'; F
   if (!FIN.el) { const d = FIN.el = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;text-align:center;font-family:system-ui,sans-serif;color:#fff;text-shadow:0 2px 18px #000';
     d.innerHTML = '<div id="finwin" style="position:absolute;left:0;right:0;top:22%;opacity:0;transition:opacity 1.2s"><div style="font-size:clamp(30px,8vw,58px);font-weight:900;letter-spacing:2px">승리하셨습니다</div><div style="margin-top:10px;font-size:clamp(16px,4.4vw,26px);font-weight:700;color:#cfe0ff">다른 우주를 구하러 가세요</div></div>'
-      + '<div id="fincred" style="position:absolute;left:0;right:0;top:105%;line-height:2.1;font-weight:700"><div style="font-size:clamp(24px,6vw,40px);font-weight:900">팟뮬레이션</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법사 군단 · 태양거신 · 기계왕 · 여우불</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법군사 추격 · 동굴탐험 · 개미왕</div><div style="font-size:clamp(15px,4vw,20px);color:#ffb0a0">마지막 영역전개 해골</div><div style="margin-top:26px;font-size:clamp(22px,6vw,36px);font-weight:900;color:#ffe9a8">하승룡 만듦</div><div style="margin-top:18px;font-size:14px;color:#aab8d8">— THE END —</div></div>'
+      + '<div id="fincred" style="position:absolute;left:0;right:0;top:105%;line-height:2.1;font-weight:700"><div style="font-size:clamp(24px,6vw,40px);font-weight:900">팟뮤레이션</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법사 군단 · 태양거신 · 기계왕 · 여우불</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법군사 추격 · 동굴탐험 · 개미왕</div><div style="font-size:clamp(15px,4vw,20px);color:#ffb0a0">마지막 영역전개 해골</div><div style="margin-top:26px;font-size:clamp(22px,6vw,36px);font-weight:900;color:#ffe9a8">하승룡 만듦</div><div style="margin-top:18px;font-size:14px;color:#aab8d8">— THE END —</div></div>'
       + '<button id="finagain" style="position:absolute;left:50%;bottom:7%;transform:translateX(-50%);pointer-events:auto;display:none;padding:12px 22px;border-radius:999px;border:1px solid #fff8;background:#1a2340cc;color:#fff;font-size:16px;font-weight:800">🌅 처음부터 다시</button>';
     document.body.appendChild(d);
     d.querySelector('#finagain').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); location.reload(); }); }
@@ -2872,31 +2914,46 @@ function updateFinal(dt) { if (!FIN.on) return; FIN.t += dt; const g = FIN.g, rp
     return; }
   if (FIN.phase !== 'fight') return;
   /* 해골: 주인공과 거리 유지하며 떠다니고, 얼굴은 항상 주인공 쪽, 두 손은 뻗어 위협 */
-  const toP = _t1.copy(P.pos).sub(g.position), dist = Math.max(1, toP.length()), want = 78;
-  g.position.addScaledVector(toP.normalize(), clamp(dist - want, -1, 1) * dt * 7);
-  g.position.y += Math.sin(FIN.t * .9) * dt * 3.2;
-  g.position.x = clamp(g.position.x, -190, 190); g.position.z = clamp(g.position.z, -240, 120);
-  g.position.y = clamp(g.position.y, SPC.C.y - 120, SPC.C.y + 150);
+  const toP = _t1.copy(P.pos).sub(g.position), dist = Math.max(1, toP.length()), want = 238;
+  g.position.addScaledVector(toP.normalize(), clamp(dist - want, -1, 1) * dt * 15);
+  g.position.y += Math.sin(FIN.t * .9) * dt * 6.5; g.position.x += Math.sin(FIN.t * .37) * dt * 9;
+  g.position.x = clamp(g.position.x, -430, 430); g.position.z = clamp(g.position.z, -560, 300);
+  g.position.y = clamp(g.position.y, SPC.C.y - 270, SPC.C.y + 320);
   g.rotation.y = Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z);
   g.rotation.x = .08 + Math.sin(FIN.t * 1.4) * .04; g.rotation.z = Math.sin(FIN.t * .8) * .04;
   rp.open(.35 + Math.max(0, Math.sin(FIN.t * .7)) * .55); rp.glare(1.15 + Math.sin(FIN.t * 3) * .25);
   for (const i of [0, 1]) { const s = i ? 1 : -1, side = _t2.set(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y));
-    _t3.copy(g.position).addScaledVector(side, s * 42).add(_v.copy(P.pos).sub(g.position).normalize().multiplyScalar(24)); _t3.y = g.position.y - 14 + Math.sin(FIN.t * 1.7 + i * 2.4) * 7;
+    _t3.copy(g.position).addScaledVector(side, s * 88).add(_v.copy(P.pos).sub(g.position).normalize().multiplyScalar(52)); _t3.y = g.position.y - 30 + Math.sin(FIN.t * 1.7 + i * 2.4) * 15;
     rp.reach(i, _t3, _v.copy(P.pos).sub(_t3).normalize(), _v2.set(0, -1, 0), .35 + .3 * Math.sin(FIN.t * 2.2 + i * 3)); }
-  if (FIN.proxy) FIN.proxy.position.copy(g.position).y -= 10;
-  /* 공격: 붉은 뼈탄을 쏘고, 가까우면 손으로 후려쳐요 (피할 수 있게 느리게) */
+  if (FIN.proxy) FIN.proxy.position.copy(g.position).y -= 20;
+  for (const q of FIN.planets) { if (q.hp <= 0) continue; q.a += dt * q.sp; q.m.position.set(g.position.x + Math.cos(q.a) * q.rad, g.position.y + q.h + Math.sin(FIN.t * .5 + q.a * 3) * 12, g.position.z + Math.sin(q.a) * q.rad * .72); q.m.rotation.y += dt * .25; q.m.rotation.x += dt * .1; }
+  /* 공격: 행성 운석 · 졸트라크 · 손 뭉개기 · 뼈탄을 번갈아 적극적으로 (전부 예고 있음) */
   FIN.atkT -= dt;
-  if (FIN.atkT <= 0) { FIN.atkT = FIN.hp < FIN.max / 2 ? rnd(2.1, 2.9) : rnd(2.8, 3.8); sfx.domain(); shake = Math.max(shake, .45);
-    const n = FIN.hp < FIN.max / 2 ? 3 : 2;
-    for (let i = 0; i < n; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xff3a1a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
-      m.scale.setScalar(7); m.position.copy(g.position).add(_v.set(rnd(-16, 16), rnd(-8, 10), 0)); scene.add(m);
-      FIN.orbs.push({ m, v: P.pos.clone().add(_v.set(rnd(-7, 7), rnd(-3, 5), rnd(-7, 7))).sub(m.position).normalize().multiplyScalar(30), t: 0 }); }
-    say('💀 해골이 뼈탄을 쏜다 — 피해라!', '#ffb0a0'); }
+  if (FIN.atkT <= 0 && P.down <= 0) { const half = FIN.hp < FIN.max / 2; FIN.atkT = half ? rnd(1.7, 2.4) : rnd(2.2, 3.0);
+    const pat = FIN.pat++ % 4; shake = Math.max(shake, .45);
+    if (pat === 0) finMeteor(); else if (pat === 1) finZolt(); else if (pat === 2) finGrab();
+    else { sfx.domain(); const n = half ? 6 : 4;
+      for (let i = 0; i < n; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xff3a1a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+        m.scale.setScalar(13); m.position.copy(g.position).add(_v.set(rnd(-34, 34), rnd(-16, 22), 0)); scene.add(m);
+        FIN.orbs.push({ m, v: P.pos.clone().add(_v.set(rnd(-9, 9), rnd(-4, 6), rnd(-9, 9))).sub(m.position).normalize().multiplyScalar(76), t: 0 }); }
+      say('💀 해골이 뼈탄을 쏜다 — 피해라!', '#ffb0a0'); } }
   for (let i = FIN.orbs.length - 1; i >= 0; i--) { const o = FIN.orbs[i]; o.t += dt; o.m.position.addScaledVector(o.v, dt);
     if (Math.random() < .6) spark(o.m.position, _v.set(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2)), 0xff5a2a, .45, 0);
-    if (o.m.position.distanceTo(P.pos) < 4.2) { hurtPlayer(11, _v.copy(o.v).normalize(), .45); scene.remove(o.m); FIN.orbs.splice(i, 1); }
-    else if (o.t > 6) { scene.remove(o.m); FIN.orbs.splice(i, 1); } }
-  if (dist < 34 && (FIN.swipeT = (FIN.swipeT || 0) - dt) <= 0) { FIN.swipeT = 2.4; hurtPlayer(13, _v.copy(P.pos).sub(g.position).setY(.3).normalize(), .6); say('🦴 해골 손에 맞았다 — 거리 벌려라!', '#ffb0a0'); } }
+    if (o.m.position.distanceTo(P.pos) < 5.2) { hurtPlayer(19, _v.copy(o.v).normalize(), .8); scene.remove(o.m); FIN.orbs.splice(i, 1); }
+    else if (o.t > 8) { scene.remove(o.m); FIN.orbs.splice(i, 1); } }
+  for (let i = FIN.rocks.length - 1; i >= 0; i--) { const o = FIN.rocks[i]; o.t += dt; o.m.position.addScaledVector(o.v, dt); o.m.rotation.x += dt * o.spin; o.m.rotation.y += dt * o.spin * .7;
+    if (Math.random() < .8) spark(o.m.position, _v.set(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)), 0xff8a3a, .5, 0);
+    if (o.m.position.distanceTo(P.pos) < o.r + 3.4) { hurtPlayer(30, _v.copy(o.v).normalize(), 1.7); burst(o.m.position, 70, 24, 0xff8a3a, .9, 0); impact(2); scene.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); FIN.rocks.splice(i, 1); }
+    else if (o.t > 10) { scene.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); FIN.rocks.splice(i, 1); } }
+  if (FIN.grab) { const G = FIN.grab; G.t += dt; const k = Math.min(1, G.t / 1.15), ease = k * k * (3 - 2 * k);
+    const side = _t2.set(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y)), s = G.side ? 1 : -1;
+    _t3.copy(g.position).addScaledVector(side, s * 88).lerp(G.at, ease); _t3.y += Math.sin(ease * Math.PI) * 18;
+    rp.reach(G.side, _t3, _v.copy(G.at).sub(_t3).normalize(), _v2.set(0, -1, 0), G.t > 1.15 ? Math.min(1, (G.t - 1.15) * 3.2) : .12);
+    if (!G.hit && G.t > 1.28) { G.hit = true; burst(G.at, 80, 26, 0xffd8b0, .8, 0); shockRing(G.at.clone(), 34, 0xffb060); shake = Math.max(shake, 1); sfx.boom(1);
+      if (P.pos.distanceTo(G.at) < 17) { hurtPlayer(34, _v.copy(P.pos).sub(g.position).setY(.3).normalize(), 1.6); say('🦴💀 뭉개졌다 — 예고 때 대시로 빠져라!', '#ff8a7a'); }
+      else say('💨 손을 피했다!', '#ffe0c0'); }
+    if (G.t > 2.1) FIN.grab = null; }
+  if (dist < 72 && (FIN.swipeT = (FIN.swipeT || 0) - dt) <= 0) { FIN.swipeT = 1.9; hurtPlayer(24, _v.copy(P.pos).sub(g.position).setY(.3).normalize(), 1.1); say('🦴 해골 손에 맞았다 — 거리 벌려라!', '#ffb0a0'); } }
 const slashGeo = new THREE.PlaneGeometry(1, 1);
 function slash(p) {
   const m = new THREE.Mesh(slashGeo, new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -3747,7 +3804,7 @@ const NUM_RE = /(열하나|열둘|십일|십이|다섯|여섯|일곱|여덟|아�
 const CHARGE_RE = /(풀차지|차지|기모아|기모으|기를모아|대폭발|풀파워|모아서)/;
 let lastVoice = { key: '', at: 0 };
 function voiceText(text, final) {
-  $('heard').textContent = text ? `“${text}”` : '';
+  const _hd = $('heard'); _hd.textContent = text ? `“${text}”` : ''; clearTimeout(_hd._t); _hd._t = setTimeout(() => (_hd.textContent = ''), 1600);
   const now = performance.now(), t = text.replace(/\s+/g, '');
   const fire = (k) => { if (k === lastVoice.key && now - lastVoice.at < 1500) return; lastVoice = { key: k, at: now }; cast(k, 'voice'); };
   if (CHARGE_RE.test(t)) { fire('zoltc'); return; }
@@ -4058,26 +4115,27 @@ function drawOverlay(dt, speedK) {
 
 /* ---------- 🪞 차원 깨짐: 지금 화면을 찍어 유리 조각처럼 깨서 날려 보내요 (2D 캔버스, 가벼움) ---------- */
 const snap = document.createElement('canvas'), sg = snap.getContext('2d'); let shatterFx = null, wantSnap = false;
-function screenShatter() { wantSnap = true; }
+function screenShatter() { if (!shatterFx) wantSnap = true; }   // 겹쳐 부르면 검은 조각이 쌓여요 — 한 번만
 function takeSnap() {
   const w = fx.width, h = fx.height; snap.width = w; snap.height = h; try { sg.drawImage(canvas, 0, 0, w, h); } catch (e) {}
+  let snapBlack = false; try { const d = sg.getImageData(0, 0, w, h).data; let lum = 0, cnt = 0; for (let i = 0; i < d.length; i += 4 * 997) { lum += d[i] + d[i + 1] + d[i + 2]; cnt++; } snapBlack = cnt > 0 && lum / cnt < 24; } catch (e) { snapBlack = true; }   // WebGL 버퍼가 비어 검게 찍히면 조각 그림을 쓰지 않아요
   const cx = w * rnd(.4, .6), cy = h * rnd(.38, .52), N = 9, R1 = Math.min(w, h) * rnd(.16, .26), R2 = Math.hypot(w, h);
   const angs = [...Array(N)].map((_, i) => (i + rnd(.2, .8)) / N * 6.283), shards = [];
   const pt = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
   for (let i = 0; i < N; i++) { const a0 = angs[i], a1 = i === N - 1 ? angs[0] + 6.283 : angs[i + 1], r0 = R1 * rnd(.8, 1.2), r1 = R1 * rnd(.8, 1.2);
     shards.push([[cx, cy], pt(a0, r0), pt(a1, r1)], [pt(a0, r0), pt(a0, R2), pt(a1, R2), pt(a1, r1)]); }
-  shatterFx = { t: 0, cx, cy, shards: shards.map((poly) => { const c = poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[1] / poly.length], [0, 0]), d = Math.hypot(c[0] - cx, c[1] - cy) || 1;
+  shatterFx = { t: 0, cx, cy, black: snapBlack, shards: shards.map((poly) => { const c = poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[1] / poly.length], [0, 0]), d = Math.hypot(c[0] - cx, c[1] - cy) || 1;
     return { poly, c, vx: (c[0] - cx) / d * rnd(250, 4400), vy: (c[1] - cy) / d * rnd(250, 4400) + rnd(-80, 120), rot: rnd(-2.5, 2.5) }; }) };
 }
 function drawShatter(dt) {
   if (!shatterFx) return; const S = shatterFx; S.t += dt; const path = (poly) => { fg.beginPath(); poly.forEach((p, i) => (i ? fg.lineTo(p[0], p[1]) : fg.moveTo(p[0], p[1]))); fg.closePath(); };
   if (S.t < .14) { fg.strokeStyle = '#fff'; fg.lineWidth = 2; fg.shadowColor = '#c9a8ff'; fg.shadowBlur = 12; S.shards.forEach((s) => { path(s.poly); fg.stroke(); }); fg.shadowBlur = 0; return; }
   const tt = S.t - .14, k = tt / .85; if (k >= 1) { shatterFx = null; return; }
-  const gr = fg.createRadialGradient(S.cx, S.cy, 0, S.cx, S.cy, Math.hypot(fx.width, fx.height) * .6); gr.addColorStop(0, `rgba(150,60,255,${(1 - k) * .9})`); gr.addColorStop(1, `rgba(5,0,15,${(1 - k) * .95})`);
+  const gr = fg.createRadialGradient(S.cx, S.cy, 0, S.cx, S.cy, Math.hypot(fx.width, fx.height) * .6); gr.addColorStop(0, `rgba(150,60,255,${(1 - k) * (S.black ? .35 : .9)})`); gr.addColorStop(1, `rgba(5,0,15,${(1 - k) * (S.black ? .3 : .95)})`);
   fg.fillStyle = gr; fg.fillRect(0, 0, fx.width, fx.height);
   fg.globalAlpha = 1 - k * k;
   for (const s of S.shards) { fg.save(); fg.translate(s.c[0] + s.vx * tt, s.c[1] + s.vy * tt + 300 * tt * tt); fg.rotate(s.rot * tt); fg.translate(-s.c[0], -s.c[1]);
-    path(s.poly); fg.save(); fg.clip(); fg.drawImage(snap, 0, 0); fg.restore(); fg.strokeStyle = 'rgba(255,255,255,.9)'; fg.lineWidth = 2; fg.stroke(); fg.restore(); }
+    path(s.poly); if (S.black) { fg.fillStyle = 'rgba(170,130,255,.16)'; fg.fill(); } else { fg.save(); fg.clip(); fg.drawImage(snap, 0, 0); fg.restore(); } fg.strokeStyle = 'rgba(255,255,255,.9)'; fg.lineWidth = 2; fg.stroke(); fg.restore(); }
   fg.globalAlpha = 1;
 }
 

@@ -40,6 +40,7 @@ const SKILLS = [
   { key: 'thunder',   kr: '번개',     em: '⚡', kind: 'chain',      dmg: 20, splash: 8,  bld: 1,   cd: 4 },
   { key: 'wind',      kr: '중력',     em: '🪐', kind: 'gravity',    dmg: 30, splash: 14, bld: 1.4, cd: 5 },   // 주변을 뭉쳐서 던져요
   { key: 'earth',     kr: '대지',     em: '⛰️', kind: 'rise',       dmg: 25, splash: 8,  bld: 1.4, cd: 6 },
+  { key: 'tsunami',   kr: '성벽 쓰나미', em: '🌊', kind: 'tsunami',    dmg: 45, splash: 30, bld: 2,   cd: 9 },
   { key: 'mirror',    kr: '거울복사', em: '🪞', kind: 'reflect',    dmg: 0,  splash: 0,  bld: 0,   cd: 7, lock: 'pots_mirror' },   // 2장 보상: 보스가 분신을 쫓아요
 ];
 const SK = Object.fromEntries(SKILLS.map((s) => [s.key, s]));
@@ -3117,8 +3118,97 @@ function castEarth(pw = castPw) {
     return true; } });
 }
 
+/* ---------- 🌊 성벽 쓰나미: 성벽 높이 물벽이 솟아올라 휩쓸어요 (셰이더 물결·포말·물보라) ---------- */
+function castTsunami(pw = castPw) {
+  castPose('tsunami'); say('🌊 성벽 쓰나미', '#9fe8ff'); sfx.crumble();
+  const dir = aimDir().setY(0).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const W = 96 * pw, H = 36 * pw, start = P.pos.clone().addScaledVector(dir, 10);
+  const uni = { uT: { value: 0 }, uRise: { value: 0 }, uFade: { value: 1 } };
+  const vert = `uniform float uT; uniform float uRise; varying vec2 vUv; varying float vFoam;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    void main(){ vUv = uv; vec3 p = position;
+      float top = smoothstep(.45, 1., uv.y);
+      float n = noise(vec2(uv.x * 14., uT * .9)) * .6 + noise(vec2(uv.x * 34. + 7., uT * 1.7)) * .4;
+      p.z += top * top * 9. * uRise + sin(uv.x * 40. + uT * 3.) * .5 * uv.y;   // 마루가 앞으로 말려 넘어가요
+      p.y += (n - .5) * 4.5 * top * uRise;
+      p.z += (noise(vec2(uv.x * 9., uv.y * 3. - uT * 1.2)) - .5) * 3.2 * uv.y;
+      vFoam = n;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`;
+  const frag = `uniform float uT; uniform float uFade; varying vec2 vUv; varying float vFoam;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    void main(){
+      vec3 deep = vec3(.015,.16,.34), mid = vec3(.02,.45,.66), lite = vec3(.25,.85,.95), foamC = vec3(.97,1.,1.);
+      float flow = noise(vec2(vUv.x * 60., vUv.y * 7. - uT * 2.6));
+      float streak = noise(vec2(vUv.x * 160., vUv.y * 4. - uT * 3.4));
+      vec3 col = mix(deep, mid, smoothstep(0., .55, vUv.y));
+      col = mix(col, lite, smoothstep(.5, .92, vUv.y) * (.45 + .55 * flow));
+      float foam = smoothstep(.78, .98, vUv.y + (vFoam - .5) * .22) + smoothstep(.72, .95, flow * .6 + streak * .55) * smoothstep(.35, .9, vUv.y);
+      col = mix(col, foamC, clamp(foam, 0., 1.));
+      col += lite * pow(streak, 3.) * .35;   // 물결 반짝임
+      float edge = smoothstep(0., .06, vUv.x) * smoothstep(1., .94, vUv.x);
+      float a = (.88 - .25 * vUv.y + foam * .12) * edge * uFade;
+      gl_FragColor = vec4(col, a); }`;
+  const grp = new THREE.Group(); scene.add(grp);
+  const layers = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W * (1 - i * .07), H * (1 - i * .13), 96, 28),
+      new THREE.ShaderMaterial({ uniforms: uni, vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.z = -i * 3.2; m.renderOrder = 20 + i; grp.add(m); layers.push(m);
+  }
+  // 마루 포말 파티클
+  const FN = isTouch ? 500 : 1100, fPos = new Float32Array(FN * 3), fSeed = new Float32Array(FN);
+  for (let i = 0; i < FN; i++) { fSeed[i] = Math.random(); }
+  const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+  const foamPts = new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 1.5, map: softTex, color: 0xf4fdff, transparent: true, opacity: .95, depthWrite: false }));
+  foamPts.frustumCulled = false; foamPts.renderOrder = 24; grp.add(foamPts);
+  // 물보라 안개
+  const mists = [];
+  for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xcdf2ff, transparent: true, opacity: 0, depthWrite: false }));
+    s.userData = { x: rnd(-W / 2, W / 2), y: rnd(.55, 1.05), ph: rnd(0, 6.28) }; s.renderOrder = 25; grp.add(s); mists.push(s); }
+  grp.position.copy(start); grp.lookAt(start.clone().add(dir));
+  const hitSet = new Set(); let t = 0, dist = 10, boomed = false;
+  spells.push({ update(dt) {
+    t += dt; uni.uT.value = t;
+    const rise = Math.min(1, t / 1.1); uni.uRise.value = rise * rise * (3 - 2 * rise);
+    const speed = 30 * pw * Math.min(1, t / .8 + .25); dist += speed * dt;
+    const c = P.pos.clone().addScaledVector(dir, dist);
+    const gy = heightAt(c.x, c.z);
+    grp.position.set(c.x, gy + H / 2 * uni.uRise.value - 2, c.z);
+    grp.scale.y = Math.max(.02, uni.uRise.value);
+    if (t > 3.4) uni.uFade.value = Math.max(0, 1 - (t - 3.4) / 1.1);
+    // 포말: 마루에서 솟았다 떨어져요
+    for (let i = 0; i < FN; i++) { const sd = fSeed[i], cyc = (t * (.55 + sd * .5) + sd * 7) % 1;
+      fPos[i * 3] = (sd - .5) * W + Math.sin(sd * 40 + t * 2) * 1.2;
+      fPos[i * 3 + 1] = H / 2 - 1 + Math.sin(cyc * Math.PI) * (3 + sd * 5) - cyc * 7;
+      fPos[i * 3 + 2] = 4 + cyc * 9 + Math.sin(sd * 90) * 2; }
+    fGeo.attributes.position.needsUpdate = true;
+    foamPts.material.opacity = .95 * uni.uFade.value;
+    for (const s of mists) { const u = s.userData, k = .5 + .5 * Math.sin(t * 1.6 + u.ph);
+      s.position.set(u.x, H * (u.y - .5) + k * 4, 6 + k * 5); const sc = 10 + k * 16; s.scale.set(sc, sc * .62, 1);
+      s.material.opacity = .34 * uni.uRise.value * uni.uFade.value * k; }
+    shake = Math.max(shake, .55 * uni.uRise.value * uni.uFade.value);
+    if (!boomed && rise >= 1) { boomed = true; sfx.boom(.8); }
+    // 휩쓸기: 물벽 앞면에 닿은 적·건물·보스
+    const front = c.clone().addScaledVector(dir, 5);
+    for (const e of [...enemies]) { if (hitSet.has(e)) continue; const rel = e.s.position.clone().sub(front);
+      if (Math.abs(rel.dot(dir)) < 7 && Math.abs(rel.dot(side)) < W / 2 && e.s.position.y < gy + H) { hitSet.add(e); hitEnemy(e, true, front.clone().add(_v.set(0, -8, 0))); burst(e.s.position, 26, 15, 0xbdf0ff, .8, 12); } }
+    for (const b of [...buildings]) { if (hitSet.has(b)) continue; const rel = b.position.clone().sub(front);
+      if (Math.abs(rel.dot(dir)) < 8 && Math.abs(rel.dot(side)) < W / 2) { hitSet.add(b); shatter(b, front.clone().add(_v.set(0, -6, 0)), 42); burst(b.position.clone().add(_v.set(0, 6, 0)), 30, 16, 0xd8f6ff, .9, 12); } }
+    for (const hb of bossHits()) { if (hitSet.has(hb)) continue; const hp = hb.getWorldPosition(_t1), rel = hp.clone().sub(front);
+      if (Math.abs(rel.dot(dir)) < 9 && Math.abs(rel.dot(side)) < W / 2) { hitSet.add(hb); bossHit(34 * pw, front); } }
+    if (Math.random() < .8) { const p = front.clone().addScaledVector(side, rnd(-W / 2, W / 2)); p.y = gy + H * rnd(.7, 1.02);
+      spark(p, _v2.copy(dir).multiplyScalar(rnd(6, 16)).add(_v.set(0, rnd(2, 9), 0)), 0xdff8ff, rnd(.5, 1.1), 13); }
+    if (t > 4.6) { scene.remove(grp); layers.forEach((m) => { m.geometry.dispose(); m.material.dispose(); });
+      fGeo.dispose(); foamPts.material.dispose(); mists.forEach((s) => s.material.dispose()); return false; }
+    return true; } });
+}
+
 /* ---------- 시전 입구 (버튼·키·음성·손 모두 여기로) ---------- */
-const CASTERS = { fire: castFire, blackhole: castBlackhole, kon: castKon, aptdrop: castApt, sinkhole: castSink, domain: castDomain, barrier: castBarrier, cleave: castCleave, sun: castSun, thunder: castThunder, wind: castGravity, earth: castEarth, mirror: castMirror };
+const CASTERS = { fire: castFire, blackhole: castBlackhole, kon: castKon, aptdrop: castApt, sinkhole: castSink, domain: castDomain, barrier: castBarrier, cleave: castCleave, sun: castSun, thunder: castThunder, wind: castGravity, earth: castEarth, tsunami: castTsunami, mirror: castMirror };
 function cast(key, src = '') {
   if (!started) return false; if (key !== 'dash' && key !== 'barrier' && key !== 'mirror') endStealth();
   if (key === 'zolt') { zoltraak(); return true; }
@@ -3126,11 +3216,11 @@ function cast(key, src = '') {
   if (key === 'dash') { if (P.dash > 0) return false; P.dash = .35; const dd = dashDirO ? _t2.copy(dashDirO) : MV.lengthSq() > .01 ? _t2.copy(MV).setY(0).normalize() : _t2.copy(aimDir()).setY(0).normalize(); dashDirO = null; acroOnDash(dd.clone()); P.vel.addScaledVector(dd, 38); camKick = .8; sfx.whoosh(); return true; }
   const s = SK[key]; if (!s || !CASTERS[key]) return false;
   if (key !== 'barrier' && key !== 'mirror') fallBoost();
-  if (SPACE.on && ['aptdrop', 'sinkhole', 'earth', 'thunder'].includes(key)) { say('🌌 땅도 구름도 없는 우주에선 못 써요', '#bcd4ff'); return false; }
+  if (SPACE.on && ['aptdrop', 'sinkhole', 'earth', 'thunder', 'tsunami'].includes(key)) { say('🌌 땅도 구름도 없는 우주에선 못 써요', '#bcd4ff'); return false; }
   if (SPACE.eat && key !== 'barrier') { say('💀 영역이 펼쳐진 동안엔 지켜볼 수밖에 없다', '#ffb0a0'); return false; }
   if (key === 'domain' && FIN.on && FIN.phase === 'fight') { say('💀 마지막 해골이 영역을 막고 있어요 — 영역전개 없이 겨뤄야 해요', '#ffb0a0'); return false; }
   if (key === 'domain' && domainOn) { say('💀 영역이 이미 펼쳐져 있어요 — 끝나고 10초 뒤에 또 쓸 수 있어요', '#ffb0a0'); return false; }   // 동시에 두 번 금지
-  if (CAVE.on && ['aptdrop', 'sinkhole', 'domain', 'sun'].includes(key)) { say('🕳 좁은 동굴 안에선 못 써요', '#cfb8ff'); return false; }
+  if (CAVE.on && ['aptdrop', 'sinkhole', 'domain', 'sun', 'tsunami'].includes(key)) { say('🕳 좁은 동굴 안에선 못 써요', '#cfb8ff'); return false; }
   if (s.lock && LS.get(s.lock) !== '1') { say('🔒 2장 「거울 숲의 여우」를 깨면 열려요', '#aab'); return false; }
   if (cd[key] > 0) { say(`${s.em} ${Math.ceil(cd[key])}초`, '#aaa'); return false; }
   cd[key] = key === 'domain' ? 10 : domainOn ? s.cd * .3 : s.cd; const ang = key === 'cleave' && cutAng !== null ? cutAng || .001 : 0, ad = aimDir(); sendCast(key, P.pos, ad, n2(ang)); CASTERS[key](); if (src) say(`${s.em} ${src === 'full' ? '풀차지 ' : ''}${s.kr}`, src === 'full' ? '#ffe9a8' : '#fff'); return true;
@@ -3141,7 +3231,7 @@ const keys = {}; let started = false; const SPAWN = { x: 14, z: 20, yaw: 0 };   
 document.body.classList.add('menu');
 $('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; document.body.classList.remove('menu'); introT = 2.4; P.pos.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + .3, SPAWN.z); P.yaw = SPAWN.yaw; P.pitch = -.02; if (mode === 'friend') setTimeout(() => NET.invite(), 350); STAGE.on = true; STAGE.phase = 'legion'; for (const e of enemies) e.cd = rnd(8, 11); setTimeout(() => { const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });   // 모든 모드 통합: 기본→밤→동굴탐험 한 흐름만
 addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat) quickCut(); if (e.code === 'Tab' && started) { e.preventDefault(); QUEST.show(!QUEST.open); } });
-const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'aptdrop', Digit5: 'sinkhole', Digit6: 'domain', Digit7: 'barrier', Digit8: 'cleave', Digit9: 'thunder', Digit0: 'wind', KeyT: 'thunder', KeyG: 'wind', KeyE: 'earth', KeyM: 'mirror' };
+const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'aptdrop', Digit5: 'sinkhole', Digit6: 'domain', Digit7: 'barrier', Digit8: 'cleave', Digit9: 'thunder', Digit0: 'wind', KeyT: 'thunder', KeyG: 'wind', KeyE: 'earth', KeyM: 'mirror', KeyU: 'tsunami' };
 let kdT = 0, kdC = '';
 addEventListener('keydown', (e) => { keys[e.code] = true; if (!started || e.repeat) return;
   if (e.code === 'Space' || e.code === 'ControlLeft') { const now = performance.now(); if (kdC === e.code && now - kdT < 320) { castWarp(e.code === 'Space' ? 1 : -1); kdT = 0; } else { kdT = now; kdC = e.code; } }
@@ -3704,7 +3794,7 @@ $('sk').innerHTML = '<button id="cutb">🗡️<small>베기</small><i></i></butt
 $('wheel').innerHTML = SK_LIST.map((s, i) => `<button data-k="${s.key}">${s.em}<small>${i + 1} ${s.kr}</small><i></i></button>`).join('');
 function markLocks() { document.querySelectorAll('#wheel button').forEach((b) => { const s = SK[b.dataset.k]; b.classList.toggle('lock', !!(s && s.lock && LS.get(s.lock) !== '1')); }); } markLocks();
 const held = {}, skc = { key: null, t: 0, circ: null, ding: 0 };
-const SKC_COL = { domain: 0xff2a20, cleave: 0xdff4ff, sun: 0xffc040, thunder: 0xbfe4ff, wind: 0xe8fff4, earth: 0xd8c8a0, fire: 0xff7a2a, blackhole: 0xc9a8ff, kon: 0xff6a3a, aptdrop: 0xffe2a0, sinkhole: 0xb28cff, barrier: 0x9fe8ff, mirror: 0xcfe8ff };
+const SKC_COL = { domain: 0xff2a20, cleave: 0xdff4ff, sun: 0xffc040, thunder: 0xbfe4ff, wind: 0xe8fff4, earth: 0xd8c8a0, fire: 0xff7a2a, blackhole: 0xc9a8ff, kon: 0xff6a3a, aptdrop: 0xffe2a0, sinkhole: 0xb28cff, barrier: 0x9fe8ff, mirror: 0xcfe8ff, tsunami: 0x2fd4ff };
 function skillChargeStart(k) {   // 길게 누를수록 더 세고 크게 (최대 2배)
   if (!started || skc.key) return; if (k === 'domain' && (CAVE.on || SPACE.eat || domainOn)) { cast(k); return; } if (k === 'dash') { cast(k); return; } if (k === 'cleave') { startSlashWindow(); return; }
   if (cd[k] > 0) { cast(k); return; } skc.key = k; skc.t = 0; skc.fast = 1; skc.ding = 0; skc.hint = 0; castPose(k);

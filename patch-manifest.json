@@ -1,7 +1,11 @@
 {
- "v": "1798131138",
- "note": "v47: 마지막 해골 2배·행성 운석·졸트라크·뭉개기·재도전, 엔딩 크레딧 팟뮤레이션 정정, 검정 네모 개선",
+ "v": "1798200459",
+ "note": "v48: 성벽 쓰나미 포함, 외부 링크 끊김 개선(자동 품질 히스테리시스·후처리 해상도 동기화·패드/폰 해상도 상한 하향)",
  "files": {
+  ".nojekyll": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c14"
+  },
   "CLAUDE.md": {
    "bytes": 2856,
    "sha256": "6496e13c6c0227ff"
@@ -27,20 +31,44 @@
    "sha256": "8b52d03f03154c2d"
   },
   "game.js": {
-   "bytes": 653213,
-   "sha256": "b8b9c3073cdf2c2a"
+   "bytes": 661637,
+   "sha256": "eab801e706c41f12"
   },
   "hand_worker.js": {
    "bytes": 2237,
    "sha256": "4757aade5d889364"
   },
   "index.html": {
-   "bytes": 22436,
-   "sha256": "b454037e7a5f2622"
+   "bytes": 22520,
+   "sha256": "5121defa66ef9fb3"
   },
   "lab/hand-magnet/index.html": {
-   "bytes": 18654,
-   "sha256": "8de8da9f23b9ed17"
+   "bytes": 21866,
+   "sha256": "e7d68315982048a1"
+  },
+  "lib/mediapipe/LICENSE": {
+   "bytes": 12331,
+   "sha256": "8707eef0533987ef"
+  },
+  "lib/mediapipe/NOTICE": {
+   "bytes": 1385978,
+   "sha256": "44210917e6f97ec6"
+  },
+  "lib/mediapipe/hand_landmarker.task": {
+   "bytes": 7819105,
+   "sha256": "fbc2a30080c3c557"
+  },
+  "lib/mediapipe/vision_bundle.mjs": {
+   "bytes": 168229,
+   "sha256": "841243fae6e875aa"
+  },
+  "lib/mediapipe/wasm/vision_wasm_internal.js": {
+   "bytes": 345233,
+   "sha256": "67b4ad679449712b"
+  },
+  "lib/mediapipe/wasm/vision_wasm_internal.wasm": {
+   "bytes": 13793926,
+   "sha256": "19a52123f13011bc"
   },
   "lib/peerjs/LICENSE": {
    "bytes": 1108,
@@ -54,13 +82,61 @@
    "bytes": 1272972,
    "sha256": "76dea8151bc9352a"
   },
+  "lib/three/jsm/postprocessing/AfterimagePass.js": {
+   "bytes": 2248,
+   "sha256": "f35ae79f5e8a2985"
+  },
+  "lib/three/jsm/postprocessing/BloomPass.js": {
+   "bytes": 4001,
+   "sha256": "08bf2db46cbf428c"
+  },
+  "lib/three/jsm/postprocessing/BokehPass.js": {
+   "bytes": 3394,
+   "sha256": "581ad606035764f9"
+  },
+  "lib/three/jsm/postprocessing/ClearPass.js": {
+   "bytes": 875,
+   "sha256": "b2a7e0a47231d96c"
+  },
+  "lib/three/jsm/postprocessing/CubeTexturePass.js": {
+   "bytes": 1940,
+   "sha256": "b9a1962de0f1c680"
+  },
+  "lib/three/jsm/postprocessing/DotScreenPass.js": {
+   "bytes": 1368,
+   "sha256": "730669469fc5bfa7"
+  },
   "lib/three/jsm/postprocessing/EffectComposer.js": {
    "bytes": 4651,
    "sha256": "d234e578618fa816"
   },
+  "lib/three/jsm/postprocessing/FilmPass.js": {
+   "bytes": 1236,
+   "sha256": "d9b5aafe5cb1b6ed"
+  },
+  "lib/three/jsm/postprocessing/GTAOPass.js": {
+   "bytes": 16466,
+   "sha256": "5140b7cc63800381"
+  },
+  "lib/three/jsm/postprocessing/GlitchPass.js": {
+   "bytes": 3076,
+   "sha256": "97f3dad18fc89522"
+  },
+  "lib/three/jsm/postprocessing/HalftonePass.js": {
+   "bytes": 1522,
+   "sha256": "6a88432e447c011a"
+  },
+  "lib/three/jsm/postprocessing/LUTPass.js": {
+   "bytes": 3229,
+   "sha256": "d888ee98ac2cc78d"
+  },
   "lib/three/jsm/postprocessing/MaskPass.js": {
    "bytes": 2231,
    "sha256": "328cf7db0da5d9be"
+  },
+  "lib/three/jsm/postprocessing/OutlinePass.js": {
+   "bytes": 20329,
+   "sha256": "1de2b42f6f491dce"
   },
   "lib/three/jsm/postprocessing/OutputPass.js": {
    "bytes": 2398,
@@ -74,29 +150,265 @@
    "bytes": 1915,
    "sha256": "1c90c085312871c4"
   },
+  "lib/three/jsm/postprocessing/RenderPixelatedPass.js": {
+   "bytes": 6228,
+   "sha256": "6baa0d748dda9cb8"
+  },
+  "lib/three/jsm/postprocessing/SAOPass.js": {
+   "bytes": 11389,
+   "sha256": "bf1377135c1f690c"
+  },
+  "lib/three/jsm/postprocessing/SMAAPass.js": {
+   "bytes": 49467,
+   "sha256": "f3508e3e17f40c13"
+  },
+  "lib/three/jsm/postprocessing/SSAARenderPass.js": {
+   "bytes": 6047,
+   "sha256": "3222f5ab07ecb333"
+  },
+  "lib/three/jsm/postprocessing/SSAOPass.js": {
+   "bytes": 11421,
+   "sha256": "22ef811aeda777d2"
+  },
+  "lib/three/jsm/postprocessing/SSRPass.js": {
+   "bytes": 18545,
+   "sha256": "c6516ce3ce6c5ac7"
+  },
+  "lib/three/jsm/postprocessing/SavePass.js": {
+   "bytes": 1440,
+   "sha256": "1df86199043b9bc8"
+  },
   "lib/three/jsm/postprocessing/ShaderPass.js": {
    "bytes": 1576,
    "sha256": "3b28a1ee27e0eb96"
+  },
+  "lib/three/jsm/postprocessing/TAARenderPass.js": {
+   "bytes": 4878,
+   "sha256": "8ccf7e2c45a364ae"
+  },
+  "lib/three/jsm/postprocessing/TexturePass.js": {
+   "bytes": 1345,
+   "sha256": "25e5e500c1dcdc7c"
   },
   "lib/three/jsm/postprocessing/UnrealBloomPass.js": {
    "bytes": 12406,
    "sha256": "8f09315c0cec117a"
   },
+  "lib/three/jsm/shaders/ACESFilmicToneMappingShader.js": {
+   "bytes": 1910,
+   "sha256": "89c260d14baeca95"
+  },
+  "lib/three/jsm/shaders/AfterimageShader.js": {
+   "bytes": 903,
+   "sha256": "cc97e9abf49de21a"
+  },
+  "lib/three/jsm/shaders/BasicShader.js": {
+   "bytes": 351,
+   "sha256": "35a4869476224379"
+  },
+  "lib/three/jsm/shaders/BleachBypassShader.js": {
+   "bytes": 1212,
+   "sha256": "e952c304c23f5d75"
+  },
+  "lib/three/jsm/shaders/BlendShader.js": {
+   "bytes": 754,
+   "sha256": "6cf2d069f5c28d33"
+  },
+  "lib/three/jsm/shaders/BokehShader.js": {
+   "bytes": 5769,
+   "sha256": "a6558cc4baf2c372"
+  },
+  "lib/three/jsm/shaders/BokehShader2.js": {
+   "bytes": 9678,
+   "sha256": "d6b85194a6373645"
+  },
+  "lib/three/jsm/shaders/BrightnessContrastShader.js": {
+   "bytes": 1066,
+   "sha256": "2c46e1cb27675f2a"
+  },
+  "lib/three/jsm/shaders/ColorCorrectionShader.js": {
+   "bytes": 822,
+   "sha256": "873d3e1656a8c3e8"
+  },
+  "lib/three/jsm/shaders/ColorifyShader.js": {
+   "bytes": 704,
+   "sha256": "53eef59544519c73"
+  },
+  "lib/three/jsm/shaders/ConvolutionShader.js": {
+   "bytes": 1809,
+   "sha256": "c7a7cab01cba2cd5"
+  },
   "lib/three/jsm/shaders/CopyShader.js": {
    "bytes": 571,
    "sha256": "4e3346db194db56a"
+  },
+  "lib/three/jsm/shaders/DOFMipMapShader.js": {
+   "bytes": 918,
+   "sha256": "a553b699bfccff6e"
+  },
+  "lib/three/jsm/shaders/DepthLimitedBlurShader.js": {
+   "bytes": 3707,
+   "sha256": "8eadec80ac7f53e4"
+  },
+  "lib/three/jsm/shaders/DigitalGlitch.js": {
+   "bytes": 2574,
+   "sha256": "5c059f7b87b8e5a1"
+  },
+  "lib/three/jsm/shaders/DotScreenShader.js": {
+   "bytes": 1204,
+   "sha256": "19387f17f3b6074a"
+  },
+  "lib/three/jsm/shaders/ExposureShader.js": {
+   "bytes": 567,
+   "sha256": "ae8a5bfe0945fbe9"
   },
   "lib/three/jsm/shaders/FXAAShader.js": {
    "bytes": 8477,
    "sha256": "e25c46db03ac2420"
   },
+  "lib/three/jsm/shaders/FilmShader.js": {
+   "bytes": 923,
+   "sha256": "4c29573e2e49c3da"
+  },
+  "lib/three/jsm/shaders/FocusShader.js": {
+   "bytes": 2305,
+   "sha256": "11f0e99b2cf14542"
+  },
+  "lib/three/jsm/shaders/FreiChenShader.js": {
+   "bytes": 2970,
+   "sha256": "144d4b256fb88008"
+  },
+  "lib/three/jsm/shaders/GTAOShader.js": {
+   "bytes": 13009,
+   "sha256": "94edb1040c7b5e85"
+  },
+  "lib/three/jsm/shaders/GammaCorrectionShader.js": {
+   "bytes": 595,
+   "sha256": "2c4be26ffe907ea9"
+  },
+  "lib/three/jsm/shaders/GodRaysShader.js": {
+   "bytes": 6826,
+   "sha256": "98321a26b72ed87c"
+  },
+  "lib/three/jsm/shaders/HalftoneShader.js": {
+   "bytes": 8584,
+   "sha256": "8b4b1bfd35c20f4a"
+  },
+  "lib/three/jsm/shaders/HorizontalBlurShader.js": {
+   "bytes": 1452,
+   "sha256": "e8cec0d56a044755"
+  },
+  "lib/three/jsm/shaders/HorizontalTiltShiftShader.js": {
+   "bytes": 1585,
+   "sha256": "f733ecf595f8eb18"
+  },
+  "lib/three/jsm/shaders/HueSaturationShader.js": {
+   "bytes": 1480,
+   "sha256": "ba960bb1c0598eae"
+  },
+  "lib/three/jsm/shaders/KaleidoShader.js": {
+   "bytes": 1014,
+   "sha256": "c5f0bae914426927"
+  },
   "lib/three/jsm/shaders/LuminosityHighPassShader.js": {
    "bytes": 1192,
    "sha256": "3d841cc594a0c176"
   },
+  "lib/three/jsm/shaders/LuminosityShader.js": {
+   "bytes": 624,
+   "sha256": "bd9850de54d357a5"
+  },
+  "lib/three/jsm/shaders/MMDToonShader.js": {
+   "bytes": 3466,
+   "sha256": "b1e01ab0442c3c04"
+  },
+  "lib/three/jsm/shaders/MirrorShader.js": {
+   "bytes": 914,
+   "sha256": "aec9c8d51eff48ac"
+  },
+  "lib/three/jsm/shaders/NormalMapShader.js": {
+   "bytes": 995,
+   "sha256": "65a7a09c2cbe73db"
+  },
   "lib/three/jsm/shaders/OutputShader.js": {
    "bytes": 1393,
    "sha256": "53a52e430c27bc36"
+  },
+  "lib/three/jsm/shaders/PoissonDenoiseShader.js": {
+   "bytes": 6614,
+   "sha256": "3dab419b23529f8f"
+  },
+  "lib/three/jsm/shaders/RGBShiftShader.js": {
+   "bytes": 1115,
+   "sha256": "b3d756910ecc52ce"
+  },
+  "lib/three/jsm/shaders/SAOShader.js": {
+   "bytes": 4879,
+   "sha256": "ea612bd0e94f37ea"
+  },
+  "lib/three/jsm/shaders/SMAAShader.js": {
+   "bytes": 14628,
+   "sha256": "3c7e942a25cb09dd"
+  },
+  "lib/three/jsm/shaders/SSAOShader.js": {
+   "bytes": 6478,
+   "sha256": "bd5cda34d6b52941"
+  },
+  "lib/three/jsm/shaders/SSRShader.js": {
+   "bytes": 9405,
+   "sha256": "89af520f75efdf71"
+  },
+  "lib/three/jsm/shaders/SepiaShader.js": {
+   "bytes": 936,
+   "sha256": "b2410131c866ae10"
+  },
+  "lib/three/jsm/shaders/SobelOperatorShader.js": {
+   "bytes": 2352,
+   "sha256": "8c05b27af385d799"
+  },
+  "lib/three/jsm/shaders/SubsurfaceScatteringShader.js": {
+   "bytes": 3238,
+   "sha256": "928fcd768893b34e"
+  },
+  "lib/three/jsm/shaders/TechnicolorShader.js": {
+   "bytes": 864,
+   "sha256": "9955296180bb4ed8"
+  },
+  "lib/three/jsm/shaders/ToonShader.js": {
+   "bytes": 6779,
+   "sha256": "63ce45397f4cd3eb"
+  },
+  "lib/three/jsm/shaders/TriangleBlurShader.js": {
+   "bytes": 1278,
+   "sha256": "15a55da6652447f0"
+  },
+  "lib/three/jsm/shaders/UnpackDepthRGBAShader.js": {
+   "bytes": 709,
+   "sha256": "50d69438a1983506"
+  },
+  "lib/three/jsm/shaders/VelocityShader.js": {
+   "bytes": 2996,
+   "sha256": "2610ed7c95635d7d"
+  },
+  "lib/three/jsm/shaders/VerticalBlurShader.js": {
+   "bytes": 1446,
+   "sha256": "2453354690a83991"
+  },
+  "lib/three/jsm/shaders/VerticalTiltShiftShader.js": {
+   "bytes": 1579,
+   "sha256": "ad1184ac6ff50cf6"
+  },
+  "lib/three/jsm/shaders/VignetteShader.js": {
+   "bytes": 893,
+   "sha256": "e162f38b113d8701"
+  },
+  "lib/three/jsm/shaders/VolumeShader.js": {
+   "bytes": 9745,
+   "sha256": "e991be02a4a9a758"
+  },
+  "lib/three/jsm/shaders/WaterRefractionShader.js": {
+   "bytes": 1809,
+   "sha256": "401f1511adc02789"
   },
   "linechar.js": {
    "bytes": 32070,
@@ -110,9 +422,13 @@
    "bytes": 7142,
    "sha256": "09fa4aedadbdfcf0"
   },
+  "potmulation.apk": {
+   "bytes": 13247401,
+   "sha256": "f93ca86eae2c20af"
+  },
   "quest.js": {
-   "bytes": 16062,
-   "sha256": "9d7699bccb639eff"
+   "bytes": 16975,
+   "sha256": "2078941061dc6bb2"
   },
   "real.js": {
    "bytes": 77083,
@@ -139,8 +455,8 @@
    "sha256": "906c1677f27bdfcd"
   },
   "voice.js": {
-   "bytes": 25541,
-   "sha256": "46b453492afaf685"
+   "bytes": 25610,
+   "sha256": "c4267940a7dab255"
   }
  }
 }

@@ -52,7 +52,7 @@ const saveCfg = () => { try { localStorage.setItem('potmul_cfg', JSON.stringify(
 /* ---------- 렌더러 · 품질 자동 조절 ---------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1.25 : 1.6) : 2;   // 화질을 한 단계 올렸어요 (느리면 자동으로 낮춰요)   // 갤럭시 탭처럼 큰 화면은 해상도를 낮춰 빠르게
+const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1.1 : 1.35) : 2;   // v48: 외부 링크(인앱 브라우저) 끊김 줄이려고 패드·폰 해상도 상한을 낮췄어요 (느리면 자동으로 더 낮춰요)
 let pr = Math.min(devicePixelRatio, CFG.q === 'high' ? 2 : CFG.q === 'low' ? .75 : PR_MAX);
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -4190,9 +4190,14 @@ Object.assign(toon.uniforms, ACT.POST.uniforms); toon.material.fragmentShader = 
 if (REAL) { Object.assign(toon.uniforms, REAL.POST.uniforms); toon.material.fragmentShader = toon.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;\n' + REAL.POST.head).replace('texture2D(tDiffuse,cu)', 'texture2D(tDiffuse,warp(cu))').replace('*.07*hor;', '*.10*hor*(.06+min(l,.6));').replace('gl_FragColor=vec4(o,c.a); }', 'gl_FragColor=vec4(o,c.a);\n' + REAL.POST.tail + '}'); toon.material.needsUpdate = true; }
 composer.addPass(toon); composer.addPass(new OutputPass()); const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa);   /* 계단 현상(깨진 테두리)을 부드럽게 */
 const fx = $('fx'), fg = fx.getContext('2d');
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.width = w; fx.height = h; }
+let rzW = 0, rzH = 0, rzPr = 0, rzT = 0;
+function resize() { const w = innerWidth, h = innerHeight; if (w === rzW && h === rzH && pr === rzPr) return;   /* 같은 크기면 버퍼를 다시 잡지 않아요 (끊김 방지) */
+  const sameSize = w === rzW && h === rzH; rzW = w; rzH = h; rzPr = pr; renderer.setSize(w, h, false);
+  if (composer._pixelRatio !== pr) composer.setPixelRatio(pr);   /* 후처리 버퍼 해상도도 같이 낮춰야 실제로 가벼워져요 (예전엔 렌더러만 낮춰졌어요) */
+  if (!sameSize) composer.setSize(w, h);
+  fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; camera.updateProjectionMatrix(); if (fx.width !== w) fx.width = w; if (fx.height !== h) fx.height = h; }
 toon.uniforms.uRuin = { value: 0 }; toon.material.uniforms.uRuin = toon.uniforms.uRuin; toon.material.fragmentShader = toon.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;uniform float uRuin;').replace('gl_FragColor=vec4(o,c.a);', '{float rl=dot(o,vec3(.3,.59,.11));vec3 rg=mix(vec3(rl),o,.50)*vec3(1.05,.93,.80)+vec3(.012,.008,.004);rg=mix(rg,o,smoothstep(.12,.45,o.r-o.b));o=mix(o,rg*(1.-.22*dot(vUv-.5,vUv-.5)*2.),uRuin*.85);}\ngl_FragColor=vec4(o,c.a);'); toon.material.needsUpdate = true;   /* 폐허가 될수록 색이 바래고 매캐해져요 */
-addEventListener('resize', resize); resize(); makeCity(); plantTrees(); spawnRivals(5);
+addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(resize, 120); }); resize(); makeCity(); plantTrees(); spawnRivals(5);   /* 주소창이 오르내릴 때 리사이즈가 몰려도 한 번만 버퍼를 다시 잡아요 */
 
 function drawOverlay(dt, speedK) {
   fg.clearRect(0, 0, fx.width, fx.height);
@@ -4230,18 +4235,21 @@ function drawShatter(dt) {
 }
 
 /* ---------- 루프 ---------- */
-const clock = new THREE.Clock(); let time = 0, fpsAcc = 0, fpsN = 0;
+const clock = new THREE.Clock(); let time = 0, fpsAcc = 0, fpsN = 0, qDown = 0, qUp = 0, qClock = 0, qLast = -99;   /* 자동 품질 히스테리시스: 연속 판정 + 쿨다운으로 해상도가 오르내리지 않게 */
 let shF = 0; const camPos = new THREE.Vector3(0, 6, 10), F = new THREE.Vector3(), Rt = new THREE.Vector3(), MV = new THREE.Vector3(), BACK = new THREE.Vector3(), LOOKE = new THREE.Euler(0, 0, 0, 'YXZ');
 const btnEls = Object.fromEntries([...document.querySelectorAll('#wheel button i')].map((i) => [i.parentElement.dataset.k, i])); const skmI = $('skm').querySelector('i');
 function tick() {
   requestAnimationFrame(tick);
   const raw0 = Math.min(clock.getDelta(), .05); dtS = Math.abs(raw0 - dtS) < .012 ? dtS + (raw0 - dtS) * .2 : raw0; const raw = dtS; let dt = raw;   /* 프레임 간격의 작은 흔들림을 고르게 펴서 움직임이 덜덜거리지 않게 */
-  // 품질 자동 조절: 2초 평균이 40fps 아래면 해상도를 낮춰요
-  fpsAcc += raw; fpsN++; if (fpsAcc > 1) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-    foeNear = fps < 40 ? 14 : fps > 55 ? 24 : foeNear;
+  // 품질 자동 조절 (v48 히스테리시스): 낮출 땐 2초 연속 느릴 때만(30fps 아래는 바로), 올릴 땐 4초 연속 빠를 때만 + 바꾼 뒤 한참 쉬어요.
+  // 해상도를 바꿀 때마다 후처리 버퍼를 다시 잡아서 그 자체가 끊김이 되므로, 오르내림을 막는 게 핵심이에요. 그림자 켜고 끄기는 셰이더 재컴파일로 크게 끊겨서 자동 조절에선 안 건드려요.
+  qClock += raw; fpsAcc += raw; fpsN++; if (fpsAcc > 1) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
+    foeNear = fps < 38 ? 14 : fps > 57 ? 24 : foeNear;
     if (REAL && started && fps < 24) { REAL.slow = (REAL.slow || 0) + 1; if (REAL.slow === 14) say('🐢 화면이 느리면 ⚙️ 설정에서 🎬 실사풍을 눌러 꺼 보세요', '#ffe0a0'); } else if (REAL && REAL.slow < 14) REAL.slow = 0;
-    if (CFG.q !== 'auto') {} else if (fps < 45 && pr > .7) { pr = Math.max(.7, pr - .2); renderer.setPixelRatio(pr); resize(); if (pr <= 1) { bloom.enabled = false; renderer.shadowMap.enabled = false; } }
-    else if (fps > 55 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); if (pr > .95 && !bloom.enabled) { bloom.enabled = true; renderer.shadowMap.enabled = true; } } }   /* 다시 빨라지면 빛번짐·그림자도 돌려놔요 */
+    if (CFG.q !== 'auto') { qDown = qUp = 0; }
+    else if (fps < 45) { qUp = 0; qDown++; if ((fps < 30 || qDown >= 2) && qClock - qLast > 2.5 && pr > .7) { pr = Math.max(.7, pr - .15); renderer.setPixelRatio(pr); resize(); qDown = 0; qLast = qClock; if (pr <= .85) bloom.enabled = false; } }
+    else if (fps > 57) { qDown = 0; qUp++; if (qUp >= 4 && qClock - qLast > 10 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); qUp = 0; qLast = qClock; if (pr >= 1 && !bloom.enabled) bloom.enabled = true; } }
+    else { qDown = qUp = 0; } }
   if (QUEST.open && !NET.on) { MUSIC.tick(AC, raw, { heat: .05, mode: 'day', on: CFG.bgm && !CFG.mute, vol: .4 }); return; }   // 📜 일지를 보는 동안은 멈춰요 (같이 할 때는 계속)
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }
   if (hitstop > 0) { hitstop -= raw; dt *= .02; }

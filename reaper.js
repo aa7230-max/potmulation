@@ -1,4 +1,4 @@
-/* 💀 영역전개의 해골 (v44) — 파일 없이 코드로 빚은 거대한 뼈 괴물: 두개골·턱·갈비·두 팔·손가락
+/* 💀 결계 전개의 해골 (v44) — 파일 없이 코드로 빚은 거대한 뼈 괴물: 두개골·턱·갈비·두 팔·손가락
    g 안의 단위: 두개골 반지름 1. 얼굴은 +Z. reach()로 손을 원하는 곳까지 뻗어요 (두 마디 관절 계산). */
 export function makeReaperKit({ THREE, REAL, isTouch, softTex, outline }) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), C = new THREE.Color(), ex = Math.exp, cl = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, x) => { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };

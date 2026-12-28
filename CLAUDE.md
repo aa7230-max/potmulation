@@ -1,6 +1,6 @@
 # 이 프로젝트에서 지킬 것 (팟뮬레이션 · aa7230-max/potmulation)
 
-프리렌풍 파괴 마법 3D 모바일 게임. three.js 0.160, 빌드 없이 파일 그대로 GitHub Pages(https://aa7230-max.github.io/potmulation/)에서 돌아가고, 안드로이드 앱 「팟뮤레이션」(com.seacat.potmulation)은 이 주소를 캐시 없이 불러와서 **main에 푸시하면 앱도 바로 바뀜**.
+파괴 마법 3D 모바일 게임. three.js 0.160, 빌드 없이 파일 그대로 GitHub Pages(https://aa7230-max.github.io/potmulation/)에서 돌아가고, 안드로이드 앱 「팟뮤레이션」(com.seacat.potmulation)은 이 주소를 캐시 없이 불러와서 **main에 푸시하면 앱도 바로 바뀜**.
 
 ## 자주 사용하는 명령
 - 로컬 실행: `python3 -m http.server 8777` → http://localhost:8777/  (연습장: `?lab=ik`, `?lab=tiny`)
@@ -13,7 +13,7 @@
 - `index.html` 화면 껍데기·버튼·CSS (three는 `./lib/three/`, CDN 금지 — 앱에서 안 열림)
 - `game.js` 게임 전부 (지형·건물·스킬·보스·스토리·작아진 마법사 모드)
 - `real.js` 실사풍 재질·연기·빛·모델 (설정에서 끄면 안 불러 쓰고 예전 만화풍)
-- `city.js` 도시 · `action.js` 칼·대시 효과 · `ruins.js` 마법문·동굴 장식 · `quest.js` 퀘스트 안내 · `music.js` 배경음 · `net.js` 온라인 연결 · `disaster.js` 시민·불·폐허·버섯구름 · `reaper.js` 영역전개 해골 · `space.js` 우주·지구·초신성 (v42~44, 자세한 규칙은 HANDOFF.md)
+- `city.js` 도시 · `action.js` 칼·대시 효과 · `ruins.js` 마법문·동굴 장식 · `quest.js` 퀘스트 안내 · `music.js` 배경음 · `net.js` 온라인 연결 · `disaster.js` 시민·불·폐허·버섯구름 · `reaper.js` 결계 전개 해골 · `space.js` 우주·지구·초신성 (v42~44, 자세한 규칙은 HANDOFF.md)
 - `linechar.js` 주인공 선 캐릭터(뮤즈) 리그·애니메이션
 - `hand_worker.js` 손 인식 워커, `voice.js` 음성 시전
 - `lib/` three.js, MediaPipe(Apache-2.0) — 수정 금지

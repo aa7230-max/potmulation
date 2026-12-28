@@ -20,7 +20,7 @@ export const VOICE_ALIASES = {
   bigslash: ['크게 베어', '베어버려', '네 조각', '사등분', '베기', '배기', '베어', '배어'],
   dash: ['대쉬해줘', '대쉬', '대시', '대쉬해', '대씨', '피하기', '피해줘'],
   barrier: ['완전 결계', '완전결계', '결계 쳐', '결계', '결게', '완전결게', '결계해', '결계쳐'],
-  domain: ['결계 전개', '결계전개', '결계 전게', '결계 전개해', '결계전개해', '결계 전개합니다', '결계 전개한다', '결계 전개할게', '결게 전개', '결계 천개', '해골 결계'],
+  domain: ['영역해제', '영역 해제', '영역해재', '영역 해재', '영역해제해', '해골 영역'],
   slow: ['슬로우', '슬로', '실로우', '슬로모션', '느리게'],
   aptdrop: ['아파트 낙하', '아파트 떨어져', '아파트'],
   tidal: ['차원 파도', '물 회오리', '파도'],
@@ -33,7 +33,7 @@ export const VOICE_ALIASES = {
   dive: ['급강하', '내려가', '하강', '떨어져'],
   land: ['착륙해', '착륙'], 
 };
-export const VOICE_LABEL = { barrier:'결계', fire:'1번 불꽃', frost:'2번 얼음', meteor:'3번 운석', blackhole:'4번 블랙홀', voidgrip:'5번 움켜쥠', kon:'6번 여우소환', sinkhole:'7번 싱크홀', bigslash:'8번 베기', aptdrop:'9번 아파트 낙하', tidal:'10번 차원 파도', runebeam:'11번 에너지파', firewave:'12번 화염 파도', terra:'13번 지형 가르기', shadow:'18번 그림자 이동', domain:'결계 전개', dash:'대쉬', slow:'슬로우', rise:'상승', dive:'급강하', land:'착륙' };
+export const VOICE_LABEL = { barrier:'결계', fire:'1번 불꽃', frost:'2번 얼음', meteor:'3번 운석', blackhole:'4번 블랙홀', voidgrip:'5번 움켜쥠', kon:'6번 여우소환', sinkhole:'7번 싱크홀', bigslash:'8번 베기', aptdrop:'9번 아파트 낙하', tidal:'10번 차원 파도', runebeam:'11번 에너지파', firewave:'12번 화염 파도', terra:'13번 지형 가르기', shadow:'18번 그림자 이동', domain:'영역해제', dash:'대쉬', slow:'슬로우', rise:'상승', dive:'급강하', land:'착륙' };
 const norm = (s) => {
   let t = String(s || '').normalize('NFKC').replace(/[\s.,!?~·…"'“”‘’()[\]]/g, '').toLowerCase();
   t = t.replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 65248));
@@ -52,14 +52,12 @@ const NUM_FORMS = [
 const NUM_MISHEAR = { '십팔번':18,'시팔번':18,'열여덟번':18,'십삼번':13,'시삼번':13,'십싼번':13,'십이번':12,'시이번':12,'십일번':11,'시일번':11,'십번':10,'열번':10,'구번':9,'아홉번':9,'팔번':8,'여덟번':8,'칠번':7,'일곱번':7,'육번':6,'여섯번':6,'오번':5,'다섯번':5,'사번':4,'넷번':4,'삼번':3,'상번':3,'셋번':3,'이번':2,'둘번':2,'일번':1,'하나번':1,'영번':0,'공번':0 };
 function editDist(a,b){ const m=a.length,n=b.length; if(Math.abs(m-n)>2)return 9; const d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]); for(let j=0;j<=n;j++)d[0][j]=j;
   for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)); return d[m][n]; }
-/* 💀 결계 전개 우선 규칙 — '결계'(방어)와 '결계 전개'(해골)를 구분해요. */
-const DOMAIN_LIKE = ['결계전개','결계전게','결게전개','결계천개','결계전개해','결계전개합니다','결계전개한다','해골결계'];
+/* 💀 영역해제 우선 규칙 — '결계'(방어)와 '영역해제'(해골)를 구분해요. */
+const DOMAIN_LIKE = ['영역해제','영역해재','해골영역'];
 function domainLikeScore(t) {
   if (!t) return 0;
   if (DOMAIN_LIKE.some((a) => t === a || t.includes(a))) return 118;
-  if (t.includes('결계') && /(전|천|게|개|해|다|합니다)/.test(t) && t.length>=4) return 112;
-  if (t.length >= 3 && t.length <= 8 && editDist(t, '결계전개') <= 2) return 104;
-  if (/^결.{1,3}(전|천)(개|게)/.test(t)) return 108;
+  if (t.length >= 3 && t.length <= 8 && editDist(t, '영역해제') <= 2) return 104;
   return 0;
 }
 function explicitBarrierText(t) {
@@ -73,7 +71,7 @@ export function scoreVoiceText(text, allowedKeys = null) {
     const prev = out.get(key); if (!prev || score > prev.score) out.set(key, { key, score, why, label: VOICE_LABEL[key] || key }); };
   const keyOfNum = (n) => n === 0 ? 'barrier' : (NUM_KEY[n] || TEN_KEYS[n - 1]);
   const dScore = domainLikeScore(t);
-  if (dScore) add('domain', dScore, '결계 전개 우선');
+  if (dScore) add('domain', dScore, '영역해제 우선');
   // 오인식 통째 사전 (예: 상번→3번, 시삼번→13번)
   for (const [form, n] of Object.entries(NUM_MISHEAR)) if (t === form || t.startsWith(form)) add(keyOfNum(n), 105, '번호 오인식 보정');
   // 숫자+번/뻔/본/펀 (붙여 말하기 포함)
@@ -119,15 +117,15 @@ export function parseVoiceCandidates(cands, allowedKeys = null) {
   const barrierHit = ranked.find((x) => x.key === 'barrier');
   let confirm = false;
   if (domainHit && barrierHit && Math.abs(domainHit.score - barrierHit.score) < 18) {
-    // 애매하면 결계 전개 우선 + 확인 표시(결계로 잘못 나가지 않게)
-    top = { ...domainHit, score: Math.max(domainHit.score, barrierHit.score + 1), why: '결계 전개 우선 확인', label: '결계 전개 ✓확인' };
+    // 애매하면 영역해제 우선 + 확인 표시(결계로 잘못 나가지 않게)
+    top = { ...domainHit, score: Math.max(domainHit.score, barrierHit.score + 1), why: '영역해제 우선 확인', label: '영역해제 ✓확인' };
     second = barrierHit; confirm = true;
   }
   const ambiguous = !confirm && !!second && top.score < 80 && (top.score - second.score) < 4;   // v73 애매 판정 완화 — 바로 듣기
   return { ...top, ambiguous, confirm, second: second || null, ranked };
 }
 /** 🎙️🎙️ 두 스킬 연달아 부르기: "1번 2번"·"불꽃 얼음"·"결계 에너지파" 순서대로 최대 2개.
-   등장 위치 순으로 정렬하고, 같은 키 중복·결계 전개 오인식은 제거해요. */
+   등장 위치 순으로 정렬하고, 같은 키 중복·영역해제 오인식은 제거해요. */
 export function parseVoiceSequence(text, allowedKeys = null) {
   const t = norm(text); if (!t) return [];
   const hits = [];

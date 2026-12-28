@@ -33,7 +33,7 @@ const SKILLS = [
   { key: 'kon',       kr: '여우소환',       em: '🦊', kind: 'konfox',     dmg: 18, splash: 5,  bld: 1.2, cd: 9 },
   { key: 'aptdrop',   kr: '아파트',   em: '🏢', kind: 'aptdrop',    dmg: 60, splash: 18, bld: 2,   cd: 6 },
   { key: 'sinkhole',  kr: '싱크홀',   em: '🕳️', kind: 'sinkhole',   dmg: 25, splash: 13, bld: 1.6, cd: 6 },
-  { key: 'domain',    kr: '결계 전개', em: '💀', kind: 'domainult',  dmg: 12, splash: 55, bld: 2,   cd: 10 },   // 쓰고 나면 10초 쿨타임, 동시에 두 번 못 써요
+  { key: 'domain',    kr: '영역해제', em: '💀', kind: 'domainult',  dmg: 12, splash: 55, bld: 2,   cd: 10 },   // 쓰고 나면 10초 쿨타임, 동시에 두 번 못 써요
   { key: 'barrier',   kr: '결계',     em: '🛡️', kind: 'barrier',    dmg: 0,  splash: 0,  bld: 0,   cd: 8 },
   { key: 'cleave',    kr: '베기',     em: '🗡️', kind: 'cleave',     dmg: 30, splash: 6,  bld: 2,   cd: 1.2 },
   { key: 'sun',       kr: '태양',     em: '☀️', kind: 'sun',        dmg: 80, splash: 24, bld: 2,   cd: 12, hide: 1 },   // 불꽃 풀차지로 시전
@@ -1004,7 +1004,7 @@ function stageBossDown(kind) { if (CAVE.on || kind === 'antking' || NET.guest) r
   if (STAGE.phase !== 'fox') return; STAGE.on = true; STAGE.phase = 'horde'; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   say('🌀 여우를 깼다 — 산쪽에 마법문이 열렸다! 나를 닮은 마법군사 30명이 잡으러 온다, 산쪽 동굴로 탈출해라', '#ff9a9a');
   setTimeout(() => { if (STAGE.phase === 'horde' && !CAVE.on) spawnHorde(); }, 1200); }
-function stageCaveClear() { if (STAGE.world === 2 && !FIN.done) { STAGE.caves++; finalEnter(); return; }   // 🐜 2스테이지 개미군단까지 깨면 마지막 결계 전개 해골과 우주에서 싸워요
+function stageCaveClear() { if (STAGE.world === 2 && !FIN.done) { STAGE.caves++; finalEnter(); return; }   // 🐜 2스테이지 개미군단까지 깨면 마지막 영역해제 해골과 우주에서 싸워요
   STAGE.caves++; STAGE.world++; STAGE.phase = 'legion'; waveT = -9; setDay(); impact(3);   // ✨ 클리어 → 다음 스테이지 아침
   if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   P.pos.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + 2, SPAWN.z); P.yaw = SPAWN.yaw; P.vel.set(0, 0, 0); P.hp = Math.min(100, P.hp + 50); hudHp();
@@ -2707,7 +2707,7 @@ function castSink() {
     return true; } });
 }
 
-/* ---------- 6 💀 결계 전개 — 차원을 깨고 거대한 해골이 솟아 삼켜요 ---------- */
+/* ---------- 6 💀 영역해제 — 차원을 깨고 거대한 해골이 솟아 삼켜요 ---------- */
 const REAPER = makeReaperKit({ THREE, REAL, isTouch, softTex, outline }); let reaper = null; const reaperPool = [];
 const domR = (pw) => SK.domain.splash * (1 + (clamp(pw, 1, 3) - 1) * .62);   // 톡 55m · 끝까지 모으면 123m
 const floorY = (x, z) => (SPACE.on ? P.pos.y - 16 : Math.max(heightAt(x, z), WATER));
@@ -2732,10 +2732,10 @@ const _dc = new THREE.Vector3(); function domainChargeOff() { if (DCH.ring) { ki
 
 function castDomain() {   /* 손이 먼저 땅을 뚫고 나오고 → 해골이 몸을 일으켜 울부짖고 → 두 손으로 번갈아 움켜 입에 넣고 → 입을 쩍 벌려 결계를 통째로 삼켜요 */
   const own = !REMOTE, pw = clamp(castPw, 1, 3); if (own && SPACE.on && !FIN.on && pw > 2.4 && SPACE.aimEarth()) { eatEarth(); return; }
-  castPose('domain'); say(pw > 2.4 ? '💀 결계 전개 — 전부 삼켜라' : '💀 결계 전개', '#ff4040'); sfx.domain(); const R = domR(pw), S = 11 + (pw - 1) * 4.2;
+  castPose('domain'); say(pw > 2.4 ? '💀 영역해제 — 전부 삼켜라' : '💀 영역해제', '#ff4040'); sfx.domain(); const R = domR(pw), S = 11 + (pw - 1) * 4.2;
   const fwd = aimDir().setY(0).normalize(), at = P.pos.clone(); at.y = floorY(at.x, at.z) + .3; const D = 30 + S * 2.5, sp = at.clone().addScaledVector(fwd, D); sp.y = floorY(sp.x, sp.z); const side = new THREE.Vector3(-fwd.z, 0, fwd.x), face = fwd.clone().negate();   // side = 해골이 볼 때 오른손 쪽
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), ringMat()); ring.position.copy(at); ring.position.y += SPACE.on ? 0 : 1.4; ring.renderOrder = 6; ring.frustumCulled = false; scene.add(ring); const wall = domWall(at); ring.material.uniforms.m.value = R;
-  const rp = reaperPool.pop() || REAPER.make(), g = rp.g, H = rp.head; g.scale.setScalar(S); g.position.set(sp.x, sp.y - S * 6, sp.z); g.rotation.set(0, Math.atan2(face.x, face.z), 0); H.position.set(0, 0, 0); H.rotation.set(0, 0, 0); rp.open(0); rp.glare(.2); scene.add(g); if (own) { const dc = cd.domain; for (const k of Object.keys(cd)) cd[k] = 0; cd.domain = Math.max(dc, 10); }   // 다른 스킬은 풀려도 결계 전개 쿨타임은 그대로
+  const rp = reaperPool.pop() || REAPER.make(), g = rp.g, H = rp.head; g.scale.setScalar(S); g.position.set(sp.x, sp.y - S * 6, sp.z); g.rotation.set(0, Math.atan2(face.x, face.z), 0); H.position.set(0, 0, 0); H.rotation.set(0, 0, 0); rp.open(0); rp.glare(.2); scene.add(g); if (own) { const dc = cd.domain; for (const k of Object.keys(cd)) cd[k] = 0; cd.domain = Math.max(dc, 10); }   // 다른 스킬은 풀려도 영역해제 쿨타임은 그대로
   const DOWN = new THREE.Vector3(0, -1, 0), mouth = new THREE.Vector3(), w = [new THREE.Vector3(), new THREE.Vector3()], tgt = [null, null], tp = [new THREE.Vector3(), new THREE.Vector3()], rest = (i, o) => o.copy(sp).addScaledVector(side, (i ? 1 : -1) * S * 3.0).addScaledVector(face, S * 1.6).setY(sp.y + S * .5); let t = 0, eatN = 0, brk = 0, chewT = 9; if (own) { screenShatter(); domainOn = 1; } impact(2); slowmo = Math.max(slowmo, .15);
   const pick = (i) => { let best = null, bs = -1; const test = (p, k, o) => { const d = Math.hypot(p.x - sp.x, p.z - sp.z), s = (p.x - sp.x) * side.x + (p.z - sp.z) * side.z; if (d > S * 6 + 14 || Math.hypot(p.x - at.x, p.z - at.z) > R * 1.15) return; const v = k + (s * (i ? 1 : -1) > 0 ? 2 : 0) + Math.random(); if (v > bs) { bs = v; best = o; } }; for (const e of enemies) test(e.s.position, 4, e); for (const b of buildings) if (!b.userData.cracking) test(b.position, Math.min(3, b.userData.h / 14), b); return best; };
   const grab = (i) => { const q = tgt[i], p = tp[i]; shake = Math.max(shake, .9); impact(1); sfx.crumble(); sfx.boom(.8); burst(p, 60, 20, 0xff4020, .6); for (let k = 0; k < 5; k++) puff(_t1.copy(p).add(_v.set(rnd(-5, 5), rnd(-1, 5), rnd(-5, 5))), rnd(5, 9), 0x3a302c, 1.6); if (!q) { crater(_t1.set(p.x, 0, p.z), S * .8, 2.4); return; } if (q.s) { if (enemies.includes(q)) { q.pull = 1; q.fly = null; q.inHand = i; } } else if (buildings.includes(q)) shatter(q, p.clone(), -10, true); };
@@ -2767,7 +2767,7 @@ function castDomain() {   /* 손이 먼저 땅을 뚫고 나오고 → 해골이
     if (t > 5.75) { killMesh(ring); scene.remove(wall); wall.material.dispose(); scene.remove(g); reaperPool.push(rp); if (own) { domainOn = 0; domainAmt = 0; cd.domain = Math.max(cd.domain, 10); } enemies.forEach((e) => { e.pull = null; e.inHand = undefined; }); for (const c of chunks) { c.held = 0; c.hnd = 0; } return false; }
     return true; } });
 }
-/* ---------- 🌌 우주: 하늘 끝을 넘으면 → 지구를 삼키는 결계 전개 → 초신성 → 운석밭 전투와 마법문 ---------- */
+/* ---------- 🌌 우주: 하늘 끝을 넘으면 → 지구를 삼키는 영역해제 → 초신성 → 운석밭 전투와 마법문 ---------- */
 const SPC = makeSpace({ THREE, scene, REAL, isTouch, softTex, rnd, withSeed }), CEIL = 640; setTimeout(() => SPC.warm(), 4000); const _bx = new THREE.Box3(), _sp = new THREE.Vector3(), _sp2 = new THREE.Vector3();
 SPACE.aimEarth = () => SPACE.on && !SPACE.dead && !SPACE.eat && !FIN.on && aimDir().dot(_sp.copy(SPC.E).sub(P.pos).normalize()) > .82;
 const canSpace = () => started && !SPACE.on && !CAVE.on && !KW.on && !TINY.on && !story && !talking && P.down <= 0;
@@ -2805,9 +2805,9 @@ function updateSpace(dt) { if (!SPACE.on) return; SPACE.t = (SPACE.t || 0) + dt;
   if (NET.guest || !SPACE.gate) return; SPACE.foeT = (SPACE.foeT ?? 0) - dt; if (SPACE.foeT < 0) { if ((SPACE.kills0 || 0) >= 32) { SPACE.foeT = 1; if (!enemies.length && !SPACE.won) { SPACE.won = 1; say('🏅 운석밭의 마법 군사를 모두 쓰러뜨렸다 — 이제 마법문으로', '#ffe9a8'); P.hp = 100; hudHp(); } return; } const go = enemies.length < (isTouch ? 14 : 18); if (go) { SPACE.kills0 = (SPACE.kills0 || 0) + 1; spaceFoe(); } SPACE.foeT = SPACE.kills0 < 12 ? .3 : 1.6; } }
 function spaceGateUse() { burst(SPACE.gate.p, 160, 26, 0xc8a8ff, 1); impact(1); SPACE.ph = 'horde'; spaceLeave(false); if (!TINY.night) setNight(); STAGE.phase = 'horde'; caveEnter(); }
 
-/* 💀🌍 지구를 삼키는 결계 전개 */
-function eatEarth(late) { if (!SPACE.on || SPACE.dead || SPACE.eat) return; if (NET.guest && !applying) { NET.ask('eat'); say('💀 결계 전개 — 지구를 삼켜라', '#ff4040'); return; } if (NET.host) NET.ev('ee');
-  SPACE.eat = true; SPACE.eatT = 0; castPose('domain'); say('💀 결계 전개 — 지구를 삼켜라', '#ff4040'); sfx.domain(); screenShatter(); shake = 1; const rp = SPACE.rp = reaperPool.pop() || REAPER.make(), g = rp.g, H = rp.head, G = SPC.G, E = SPC.E, R = SPC.ER, S = 560; let t = 0, nT = -1;
+/* 💀🌍 지구를 삼키는 영역해제 */
+function eatEarth(late) { if (!SPACE.on || SPACE.dead || SPACE.eat) return; if (NET.guest && !applying) { NET.ask('eat'); say('💀 영역해제 — 지구를 삼켜라', '#ff4040'); return; } if (NET.host) NET.ev('ee');
+  SPACE.eat = true; SPACE.eatT = 0; castPose('domain'); say('💀 영역해제 — 지구를 삼켜라', '#ff4040'); sfx.domain(); screenShatter(); shake = 1; const rp = SPACE.rp = reaperPool.pop() || REAPER.make(), g = rp.g, H = rp.head, G = SPC.G, E = SPC.E, R = SPC.ER, S = 560; let t = 0, nT = -1;
   const F = SPC.C.clone().sub(E).normalize(), U = new THREE.Vector3(0, 1, 0).addScaledVector(F, -F.y).normalize(), X = new THREE.Vector3().crossVectors(U, F).normalize(), at = (x, y, z, o) => o.copy(E).addScaledVector(X, x * R).addScaledVector(U, y * R).addScaledVector(F, z * R), base = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, U, F)), iq = new THREE.Quaternion(), w = [new THREE.Vector3(), new THREE.Vector3()], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3();
   g.scale.setScalar(S); g.quaternion.copy(base); H.rotation.set(0, 0, 0); H.position.set(0, 0, 0); rp.open(0); rp.glare(0); scene.add(g); const loc = (x, y, z) => { a.set(0, 0, 0); at(x, y, z, a); return a.sub(E).applyQuaternion(iq).divideScalar(R); }, spray = (x, y, z, n) => { at(x, y, z, b); for (let i = 0; i < n; i++) { const q = b.clone().add(_v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(R * .3)); spark(q, _v2.copy(q).sub(E).normalize().multiplyScalar(rnd(60, 260)).add(_v.set(rnd(-60, 60), rnd(-60, 60), rnd(-60, 60))), i % 3 ? 0xff6a20 : 0xffd090, rnd(1.2, 2.6), 0); } for (let i = 0; i < 7; i++) { const q = b.clone().add(_v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(R * .35)); puff(q, rnd(130, 260), i % 2 ? 0x3a2018 : 0xff6a20, 3, i % 2 === 0); } };
   const KEY = [[2.9, 0, .74, .34, .60], [4.0, .66, .12, .46, .52], [4.95, -.62, -.10, .5, .54]];   // 세 번 물어뜯는 때·자리·크기
@@ -2828,9 +2828,9 @@ function eatEarth(late) { if (!SPACE.on || SPACE.dead || SPACE.eat) return; if (
     if (k > 10.5) { SPC.setDead(true); return false; } return true; } }); }
 function spaceDeadNow() { SPACE.dead = true; SPACE.eat = false; SPC.setDead(true); rockField(true); spaceGateMake(); }   // 늦게 들어온 친구: 연출 없이 운석밭부터
 
-/* ---------- 💀🏁 마지막 결계 전개 해골 (v46) — 2스테이지 개미군단까지 깨면 우주에서 싸우고, 이기면 다른 우주로 날아가 엔딩 ---------- */
+/* ---------- 💀🏁 마지막 영역해제 해골 (v46) — 2스테이지 개미군단까지 깨면 우주에서 싸우고, 이기면 다른 우주로 날아가 엔딩 ---------- */
 const FIN = { on: false, done: false, phase: '', hp: 0, max: 950, t: 0, atkT: 3, rp: null, g: null, proxy: null, orbs: [], rocks: [], planets: [], pat: 0, grab: null, retry: 0, el: null, saidHalf: 0 };
-function finHud() { if (!FIN.on) return; $('bossbar').style.display = 'block'; $('bossname').textContent = '💀 마지막 결계 전개 해골'; $('bossfill').style.width = Math.max(0, FIN.hp / FIN.max * 100).toFixed(1) + '%'; }
+function finHud() { if (!FIN.on) return; $('bossbar').style.display = 'block'; $('bossname').textContent = '💀 마지막 영역해제 해골'; $('bossfill').style.width = Math.max(0, FIN.hp / FIN.max * 100).toFixed(1) + '%'; }
 function finalEnter() { if (FIN.on || FIN.done) return; FIN.on = true; FIN.phase = 'fight'; FIN.hp = FIN.max; FIN.t = 0; FIN.atkT = 2.4; FIN.saidHalf = 0; FIN.pat = 0; FIN.grab = null; FIN.retry = 0; FIN.orbs.length = 0; FIN.rocks.length = 0;
   STAGE.phase = 'final'; setDay(); if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   armyClear(); clearEnemies(); impact(3); screenShatter(); sfx.domain(); shake = Math.max(shake, 1.2);
@@ -2841,7 +2841,7 @@ function finalEnter() { if (FIN.on || FIN.done) return; FIN.on = true; FIN.phase
   if (!FIN.proxy) { FIN.proxy = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, fog: false })); FIN.proxy.userData = { r: 1.05, mult: 1.4 }; FIN.proxy.frustumCulled = false; }
   FIN.proxy.scale.setScalar(52); FIN.proxy.position.copy(g.position); scene.add(FIN.proxy);
   P.hp = 100; hudHp(); finHud();
-  setTimeout(() => { if (FIN.on && FIN.phase === 'fight') say('💀 마지막 결계 전개 해골 — 내 결계 전개는 막혔다! 다른 마법으로 쓰러뜨려라', '#ffb0a0'); }, 2600); }
+  setTimeout(() => { if (FIN.on && FIN.phase === 'fight') say('💀 마지막 영역해제 해골 — 내 영역해제는 막혔다! 다른 마법으로 쓰러뜨려라', '#ffb0a0'); }, 2600); }
 
 function finPlanets() {   // 🌌 해골 주변을 도는 작은 행성들 — 부숴서 운석으로 던져요 (새 파일 0개)
   for (const q of FIN.planets) scene.remove(q.m); FIN.planets.length = 0;
@@ -2897,7 +2897,7 @@ function finalWin() { if (FIN.phase !== 'fight') return; FIN.phase = 'ending'; F
   if (!FIN.el) { const d = FIN.el = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;text-align:center;font-family:system-ui,sans-serif;color:#fff;text-shadow:0 2px 18px #000';
     d.innerHTML = '<div id="finwin" style="position:absolute;left:0;right:0;top:22%;opacity:0;transition:opacity 1.2s"><div style="font-size:clamp(30px,8vw,58px);font-weight:900;letter-spacing:2px">승리하셨습니다</div><div style="margin-top:10px;font-size:clamp(16px,4.4vw,26px);font-weight:700;color:#cfe0ff">다른 우주를 구하러 가세요</div></div>'
-      + '<div id="fincred" style="position:absolute;left:0;right:0;top:105%;line-height:2.1;font-weight:700"><div style="font-size:clamp(24px,6vw,40px);font-weight:900">팟뮤레이션</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법사 군단 · 태양거신 · 기계왕 · 여우불</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법군사 추격 · 동굴탐험 · 개미왕</div><div style="font-size:clamp(15px,4vw,20px);color:#ffb0a0">마지막 결계 전개 해골</div><div style="margin-top:26px;font-size:clamp(22px,6vw,36px);font-weight:900;color:#ffe9a8">하승룡 만듦</div><div style="margin-top:18px;font-size:14px;color:#aab8d8">— THE END —</div></div>'
+      + '<div id="fincred" style="position:absolute;left:0;right:0;top:105%;line-height:2.1;font-weight:700"><div style="font-size:clamp(24px,6vw,40px);font-weight:900">팟뮤레이션</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법사 군단 · 태양거신 · 기계왕 · 여우불</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법군사 추격 · 동굴탐험 · 개미왕</div><div style="font-size:clamp(15px,4vw,20px);color:#ffb0a0">마지막 영역해제 해골</div><div style="margin-top:26px;font-size:clamp(22px,6vw,36px);font-weight:900;color:#ffe9a8">하승룡 만듦</div><div style="margin-top:18px;font-size:14px;color:#aab8d8">— THE END —</div></div>'
       + '<button id="finagain" style="position:absolute;left:50%;bottom:7%;transform:translateX(-50%);pointer-events:auto;display:none;padding:12px 22px;border-radius:999px;border:1px solid #fff8;background:#1a2340cc;color:#fff;font-size:16px;font-weight:800">🌅 처음부터 다시</button>';
     document.body.appendChild(d);
     d.querySelector('#finagain').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); location.reload(); }); }
@@ -3218,7 +3218,7 @@ function cast(key, src = '') {
   if (key !== 'barrier' && key !== 'mirror') fallBoost();
   if (SPACE.on && ['aptdrop', 'sinkhole', 'earth', 'thunder', 'tsunami'].includes(key)) { say('🌌 땅도 구름도 없는 우주에선 못 써요', '#bcd4ff'); return false; }
   if (SPACE.eat && key !== 'barrier') { say('💀 결계가 펼쳐진 동안엔 지켜볼 수밖에 없다', '#ffb0a0'); return false; }
-  if (key === 'domain' && FIN.on && FIN.phase === 'fight') { say('💀 마지막 해골이 결계를 막고 있어요 — 결계 전개 없이 겨뤄야 해요', '#ffb0a0'); return false; }
+  if (key === 'domain' && FIN.on && FIN.phase === 'fight') { say('💀 마지막 해골이 결계를 막고 있어요 — 영역해제 없이 겨뤄야 해요', '#ffb0a0'); return false; }
   if (key === 'domain' && domainOn) { say('💀 결계가 이미 펼쳐져 있어요 — 끝나고 10초 뒤에 또 쓸 수 있어요', '#ffb0a0'); return false; }   // 동시에 두 번 금지
   if (CAVE.on && ['aptdrop', 'sinkhole', 'domain', 'sun', 'tsunami'].includes(key)) { say('🕳 좁은 동굴 안에선 못 써요', '#cfb8ff'); return false; }
   if (s.lock && LS.get(s.lock) !== '1') { say('🔒 2장 「거울 숲의 여우」를 깨면 열려요', '#aab'); return false; }
@@ -3718,7 +3718,7 @@ function questState(raw) {
   else if (ph === 'cave') { st.title = '유적 끝 낭떠러지로 도망치기'; const pit = CAVE.pit; if (pit) { const rt = cavePath(P.pos, new THREE.Vector3(pit.x, 0, pit.z)); let left = 0, a = P.pos; for (const c of rt) { left += Math.hypot(c.x - a.x, c.z - a.z); a = c; } STAGE.qLen = Math.max(STAGE.qLen || 1, left); st.m = STAGE.qLen; st.n = STAGE.qLen - left; st.unit = '%'; let w = null; for (let i = Math.min(rt.length - 1, 4); i >= 0; i--) if (caveLOS(P.pos, rt[i])) { w = rt[i]; break; } if (left < 9 || !rt.length) { t = new THREE.Vector3(pit.x, .5, pit.z); st.title = '낭떠러지로 뛰어내리기'; } else t = (w || rt[Math.min(1, rt.length - 1)]).clone().setY(1.6); st.target = { label: left < 9 ? '뛰어내려요' : '이쪽', near: 3 }; st.left = left; }
     st.hint = CAVE.hid ? '숨을 죽이고 군사가 지나갈 때까지 기다려요.' : STAGE.seen ? '들켰어요! 모퉁이를 돌아 시야를 끊고, 벽 틈에서 🙈 숨기를 눌러요.' : '횃불 아치와 천장의 보라 다이아가 길이에요. 군사는 끝없이 나오니 싸우지 말고 가요.'; }
   else if (ph === 'king') { if (KW.gate) { st.title = '마법문으로 돌아가기'; t = KW.gate.p.clone(); t.y += 6; st.target = { label: '돌아가는 문', near: 5 }; st.hint = '문을 지나면 다음 날 아침이 와요.'; } else if (boss) { st.target = bossP(); st.title = '개미왕 쓰러뜨리기'; st.hint = `약점은 머리와 배예요. 땅에 있으면 개미 떼가 덮치니 날면서 싸워요.${ARMY.kills ? ` (개미 ${ARMY.kills}마리 처치)` : ''}`; } else { st.title = '땅이 울린다'; st.hint = '무언가 거대한 것이 깨어나요.'; } }
-  else if (ph === 'space') { if (SPACE.eat) { st.title = '해골이 지구를 삼킨다'; st.hint = '눈을 떼지 말아요. 별 하나가 무너지고 있어요.'; } else if (!SPACE.dead) { t = _sp2.copy(SPC.E).sub(P.pos).setLength(240).add(P.pos).clone(); st.title = '지구를 향해 결계 전개를 끝까지 모으기'; st.target = { label: '지구', near: 1 }; st.hint = curSkill === 'domain' ? (SPACE.aimEarth() ? '좋아요. 💀 버튼을 3초 동안 꾹 눌렀다 놓아요.' : '화면을 돌려 지구를 가운데 두고 💀를 꾹 눌러요.') : '🎯에서 💀 결계 전개를 골라요. 그냥 돌아가려면 지구 쪽으로 날아가요.'; }
+  else if (ph === 'space') { if (SPACE.eat) { st.title = '해골이 지구를 삼킨다'; st.hint = '눈을 떼지 말아요. 별 하나가 무너지고 있어요.'; } else if (!SPACE.dead) { t = _sp2.copy(SPC.E).sub(P.pos).setLength(240).add(P.pos).clone(); st.title = '지구를 향해 영역해제를 끝까지 모으기'; st.target = { label: '지구', near: 1 }; st.hint = curSkill === 'domain' ? (SPACE.aimEarth() ? '좋아요. 💀 버튼을 3초 동안 꾹 눌렀다 놓아요.' : '화면을 돌려 지구를 가운데 두고 💀를 꾹 눌러요.') : '🎯에서 💀 영역해제를 골라요. 그냥 돌아가려면 지구 쪽으로 날아가요.'; }
     else if (SPACE.gate) { t = SPACE.gate.p.clone(); st.title = '운석 위 마법문으로 들어가기'; st.target = { label: '마법문', near: 6 }; st.hint = SPACE.won ? '군사를 모두 쓰러뜨렸어요. 문 너머는 땅속 유적이에요.' : `마법 군사 ${enemies.length}명이 바위를 뛰어다녀요. 싸워도 되고, 바로 문으로 가도 돼요.`; } else { st.title = '초신성을 견디기'; st.hint = '파편이 모여 운석밭이 돼요.'; } }
   if (ph !== 'cave') STAGE.qLen = 0;
   if (t && st.target) { st.target.x = t.x; st.target.y = t.y; st.target.z = t.z; const dx = t.x - P.pos.x, dz = t.z - P.pos.z; st.dist = st.left ?? Math.hypot(dx, dz, Math.max(0, Math.abs(t.y - P.pos.y) - 8)); st.ang = Math.atan2(dx, -dz) + P.yaw; }
@@ -3839,7 +3839,7 @@ setSkill(curSkill);
     if (wheelOn && over && over !== curSkill) { closeWheel(); skillChargeCancel(); setSkill(over); say(`${SK[over].em} ${SK[over].kr} 선택`, '#dff4ff'); return; }   // 다른 스킬로 바꾸기 (시전 안 함)
     if (wheelOn) { wheelOn = false; clearTimeout(keepT); W.classList.add('keep'); keepT = setTimeout(() => { W.classList.remove('on', 'keep'); [...W.children].forEach((c) => c.classList.remove('hov')); }, 2000); }   /* 손을 떼도 2초 동안 휠이 떠 있어서 탭으로 고를 수 있어요 */
     else closeWheel();
-    if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·결계 전개도)
+    if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역해제도)
   m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); addEventListener('resize', () => wheelOn && layout());
   $('skp').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return;   /* 🎯 탭하면 스킬 휠이 4초 떠 있고, 고르기만 해요 (시전 안 함) */
     if (W.classList.contains('on')) { closeWheel(); W.classList.remove('keep'); return; } layout(); W.classList.add('on', 'keep'); clearTimeout(keepT); keepT = setTimeout(() => W.classList.remove('on', 'keep'), 4000); try { navigator.vibrate && CFG.vib && navigator.vibrate(10); } catch (_) {} });
@@ -3952,7 +3952,7 @@ async function handCamStart() {
       try { handCam.lm = await mk(handCam.dlg); } catch (e) { handCam.dlg = 'CPU'; handCam.lm = await mk('CPU'); } }
     handCam.frames = 0; handCam.hits = 0; handCam.t0 = performance.now(); handCam.fps = 0; handCam.fc = 0; handCam.ft = performance.now();
     let v = $('hvid'); v.srcObject = stream; await v.play(); handCam.video = v; handCam.cv = $('hcv'); handCam.on = true; $('hcam').style.display = 'block'; $('hand').classList.add('on');
-    say('✋ 손 모드: ☝️폭발 빔·🖐블랙홀 고르고 ✊차징(뒤로 빼면 멀리)→펴서 발동 · 손가락 셋 베기 · 🤟결계 · 👍대시 · ✌️날기 · 👐두 손바닥→🙏모아서 떼면 결계 전개', '#bfffd8'); handNext();
+    say('✋ 손 모드: ☝️폭발 빔·🖐블랙홀 고르고 ✊차징(뒤로 빼면 멀리)→펴서 발동 · 손가락 셋 베기 · 🤟결계 · 👍대시 · ✌️날기 · 👐두 손바닥→🙏모아서 떼면 영역해제', '#bfffd8'); handNext();
   } catch (e) { say(e && (e.name === 'NotAllowedError' || e.message === 'nocam') ? '📷 카메라를 쓸 수 없어요 — 앱 v1.2 이상이나 웹 주소에서 카메라를 허용해 주세요' : '📷 손 인식을 불러오지 못했어요', '#ffb0a0'); handCamStop(); }
   handCam.busy = false;
 }
@@ -3998,7 +3998,7 @@ function handLoop(ts) {
   let r; try { r = handCam.lm.detectForVideo(handCam.video, ts); } catch (e) { return; }
   handFrame(r.landmarks || [], r.worldLandmarks || [], ts);
 }
-/* 🙏 두 손 결계 전개: 두 손바닥 보이기 = 💀 선택 → 기도하듯 모으기 = 1초 만에 끝까지 차징 → 손바닥 떼기 = 최대로 발동
+/* 🙏 두 손 영역해제: 두 손바닥 보이기 = 💀 선택 → 기도하듯 모으기 = 1초 만에 끝까지 차징 → 손바닥 떼기 = 최대로 발동
    손을 모으면 두 손이 겹쳐 하나로 보이거나 아예 안 보이는 게 보통이라, '가까워지다가 사라짐'도 모은 것으로 봐요 */
 const PRAY = { n: 1, st: '', t: 0, palm: 0, open: 0, seen2: 0, far: 0, last: 9, gone: 0, sep: 0, off: 0, at: null, away: 0 };
 function handCount(n) { if (PRAY.n === n) return; PRAY.n = n; if (handCam.worker) handCam.worker.postMessage({ type: 'hands', n }); else if (handCam.lm) handCam.lm.setOptions({ numHands: n }).catch(() => {}); }
@@ -4016,8 +4016,8 @@ function prayTick(A, B, ts, now) {
   const S = PRAY; if (!started || P.down > 0) { if (S.st) { if (skc.key === 'domain') skillChargeCancel(); prayEnd(); } return false; } if (handCam.cut) return false; let dist = 9, pair = false;
   if (A.length > 1) { const a = hMid(A[0]), b = hMid(A[1]), sz = (hLen(A[0]) + hLen(A[1])) / 2; dist = Math.hypot(a.x - b.x, a.y - b.y) / sz; const l = a.x < b.x ? 0 : 1, Lf = A[l], Rt2 = A[1 - l]; pair = dist > 1.1 && palmOpen(A[0], B[0]) && palmOpen(A[1], B[1]) && Lf[5].x > Lf[17].x - .01 && Rt2[5].x < Rt2[17].x + .01 && hLen(Lf) / hLen(Rt2) > .5 && hLen(Lf) / hLen(Rt2) < 2; }   /* 엄지 쪽이 서로 마주 보면 손바닥, 바깥이면 손등 */
   if (!S.st) { if (now < S.off) return A.length > 1; S.palm = pair ? S.palm + 1 : Math.max(0, S.palm - 1); if (S.palm < 3) return S.palm > 0; S.palm = 0;
-    if (skc.key || charge.on || slashWin) return false; if (CAVE.on || SPACE.eat || domainOn || (FIN.on && FIN.phase === 'fight')) { if (now - (S.no || 0) > 3000) { S.no = now; say(CAVE.on ? '🕳 좁은 동굴 안에선 결계 전개를 못 써요' : '💀 결계가 이미 펼쳐져 있어요', '#cfb8ff'); } return false; } if (cd.domain > 0) { if (now - (S.no || 0) > 2500) { S.no = now; say(`💀 결계 전개 ${Math.ceil(cd.domain)}초 뒤에 쓸 수 있어요`, '#ccc'); } return false; }
-    held.up = held.down = false; handCam.stable = ''; handCam.anchor = null; S.st = 'palm'; S.t = ts; S.far = dist; S.last = dist; S.gone = 0; if (curSkill !== 'domain') setSkill('domain'); castGlowT = .45; sfx.hum(); buzz(20); say('💀 결계 전개 — 🙏 두 손을 기도하듯 모아요', '#ff8a7a'); return true; }
+    if (skc.key || charge.on || slashWin) return false; if (CAVE.on || SPACE.eat || domainOn || (FIN.on && FIN.phase === 'fight')) { if (now - (S.no || 0) > 3000) { S.no = now; say(CAVE.on ? '🕳 좁은 동굴 안에선 영역해제를 못 써요' : '💀 결계가 이미 펼쳐져 있어요', '#cfb8ff'); } return false; } if (cd.domain > 0) { if (now - (S.no || 0) > 2500) { S.no = now; say(`💀 영역해제 ${Math.ceil(cd.domain)}초 뒤에 쓸 수 있어요`, '#ccc'); } return false; }
+    held.up = held.down = false; handCam.stable = ''; handCam.anchor = null; S.st = 'palm'; S.t = ts; S.far = dist; S.last = dist; S.gone = 0; if (curSkill !== 'domain') setSkill('domain'); castGlowT = .45; sfx.hum(); buzz(20); say('💀 영역해제 — 🙏 두 손을 기도하듯 모아요', '#ff8a7a'); return true; }
   S.d = dist; if (S.st === 'palm') { castGlowT = Math.max(castGlowT, .25); let on = false;
     if (A.length > 1) { S.gone = 0; S.t = ts; S.far = Math.max(S.far, dist); S.last = dist; S.sep = dist < .85 || (dist < 1.05 && dist < S.far * .5) ? S.sep + 1 : 0; on = S.sep >= 2; const a = hMid(A[0]), b = hMid(A[1]); S.at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (!pair && dist > 1.1 && !palmOpen(A[0], B[0]) && !palmOpen(A[1], B[1])) { if (++S.away > 6) { S.away = 0; prayEnd(); return false; } } else S.away = 0; }
     else { S.gone = S.gone || ts; const m = A.length ? hMid(A[0]) : null, mid = m && S.at && Math.hypot(m.x - S.at.x, m.y - S.at.y) < hLen(A[0]) * .6; if (ts - S.gone > 110 && ((mid && S.far > 1.4) || (S.last < 1.75 && S.last < S.far * .78))) on = true; else if (ts - S.gone > 1600) { prayEnd(); return false; } }   /* 남은 한 손이 두 손의 가운데로 와 있어도 모은 거예요 (한 손만 내리면 남은 손은 제자리) */   /* 가까워지다가 하나로 겹쳐 보이면 모은 거예요 */
@@ -4107,7 +4107,7 @@ function handHold(g, L, W) {
     handCam.lookOff = { x: x - handCam.anchor.x, y: y - handCam.anchor.y }; }   // 🤙 처음 자리에서 벗어난 만큼 계속 돌아가요 (조이스틱처럼, 끝없이 돌 수 있어요)
 }
 function drawHand(L, L2) {
-  const cv = handCam.cv; if (!cv) return; const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = (handCam.reachL ? `🎯 ${Math.round(handCam.reachL)}m · ` : '') + (PRAY.st ? (PRAY.st === 'palm' ? '👐 두 손을 모아요' : skc.t >= 3 ? '🙏 다 모였다 — 떼면 발동' : '🙏 모으는 중') : handCam.cut ? (handCam.cut.drawing ? '✍️ 긋는 중' : '✍️ 이어 그리기 대기') : GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요')) + ` · ${PRAY.st ? '결계 전개' : SEL_KR[handCam.sel]} · ${handCam.fps}fps${handCam.ms ? ' ' + Math.round(handCam.ms) + 'ms' : ''}`;
+  const cv = handCam.cv; if (!cv) return; const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); $('hlab').textContent = (handCam.reachL ? `🎯 ${Math.round(handCam.reachL)}m · ` : '') + (PRAY.st ? (PRAY.st === 'palm' ? '👐 두 손을 모아요' : skc.t >= 3 ? '🙏 다 모였다 — 떼면 발동' : '🙏 모으는 중') : handCam.cut ? (handCam.cut.drawing ? '✍️ 긋는 중' : '✍️ 이어 그리기 대기') : GEST_KR[handCam.stable] || (L ? '…' : '손을 보여 주세요')) + ` · ${PRAY.st ? '영역해제' : SEL_KR[handCam.sel]} · ${handCam.fps}fps${handCam.ms ? ' ' + Math.round(handCam.ms) + 'ms' : ''}`;
   if (L2) handSkel(g, cv, L2, true); if (!L) return; handSkel(g, cv, L, !!L2 || !!PRAY.st); }
 function handSkel(g, cv, L, plain) { const c0 = plain ? '#ff7a6a' : '#7dffb0'; g.fillStyle = c0; g.strokeStyle = c0; g.lineWidth = 2;
   L.forEach((q, k) => { g.fillStyle = plain ? '#ffd0c0' : [4, 8, 12, 16, 20].includes(k) ? (fState[[4, 8, 12, 16, 20].indexOf(k) === 0 ? 4 : [4, 8, 12, 16, 20].indexOf(k) - 1] ? '#ffe066' : '#ff6a6a') : '#7dffb0'; g.beginPath(); g.arc((1 - q.x) * cv.width, q.y * cv.height, k % 4 === 0 ? 3 : 2, 0, 7); g.fill(); });   /* 손끝: 노랑 = 펴짐, 빨강 = 굽힘 */
@@ -4128,7 +4128,7 @@ function recognize(pts, two, dur) {
   if (dy > 50 && Math.abs(dx) < Math.abs(dy)) return 'aptdrop';
   return null;
 }
-const SEAL_NAME = { barrier: '🛡️ 결계', zoltc: '⚡ 기 모아 대폭발', zolt: '⚡ 폭발 빔', fire: '🔥 불꽃', blackhole: '🌀 블랙홀', kon: '🦊 여우소환', aptdrop: '🏢 아파트 낙하', sinkhole: '🕳️ 싱크홀', domain: '💀 결계 전개' };
+const SEAL_NAME = { barrier: '🛡️ 결계', zoltc: '⚡ 기 모아 대폭발', zolt: '⚡ 폭발 빔', fire: '🔥 불꽃', blackhole: '🌀 블랙홀', kon: '🦊 여우소환', aptdrop: '🏢 아파트 낙하', sinkhole: '🕳️ 싱크홀', domain: '💀 영역해제' };
 
 /* ---------- 터치: 왼쪽 조이스틱 · 오른쪽 시점(손 모드면 그리기) ---------- */
 const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: null, x: 0, y: 0 }, knob = $('knob');
@@ -4175,7 +4175,7 @@ let dtS = 1 / 60, camYawPrev = null, camRollV = 0, camTurnF = 0;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .4, .4, .9); composer.addPass(bloom);
-// 만화 톤 패스: 결계 전개(흑백 + 빨강만 남김)와 임팩트 프레임(반전)을 한 패스에서 처리 → CSS 필터보다 가벼워요
+// 만화 톤 패스: 영역해제(흑백 + 빨강만 남김)와 임팩트 프레임(반전)을 한 패스에서 처리 → CSS 필터보다 가벼워요
 const toon = new ShaderPass({ uniforms: { tDiffuse: { value: null }, dom: { value: 0 }, imp: { value: 0 }, hor: { value: 0 }, tm: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float dom, imp, hor, tm; varying vec2 vUv;

@@ -106,7 +106,7 @@ body.fs #minimap{opacity:.68}
 @media (orientation:portrait){#tools button,#sk button{background:#0004;opacity:.85}#minimap{width:104px;height:104px;opacity:.8}}
 /* 가로(새로)모드: 주소창 없이 전체화면 + UI 축소로 게임 덜 가리기 */
 @media (orientation:landscape) and (max-height:560px){
-#tools{top:auto;bottom:calc(70px + env(safe-area-inset-bottom));right:calc(6px + env(safe-area-inset-right));gap:5px;max-width:210px}#tools button{width:34px;height:34px;font-size:15px;background:#0003;opacity:.78}
+#tools{top:calc(6px + env(safe-area-inset-top));bottom:auto;right:calc(6px + env(safe-area-inset-right));gap:5px;max-width:210px}#tools button{width:34px;height:34px;font-size:15px;background:#0003;opacity:.78}
 #hpw{left:8px;top:6px}#hp{width:78px}
 #minimap{left:8px;top:26px;width:82px;height:82px;opacity:.75}
 #sk{right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));gap:5px}#sk button{width:38px;height:38px;font-size:15px;background:#0003;opacity:.82}

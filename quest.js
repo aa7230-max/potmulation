@@ -2,7 +2,7 @@
 export function makeQuest({ LS, isTouch, onOpen }) {
   const css = `
 #goal{display:none!important}
-#qp{position:fixed;left:10px;top:176px;width:272px;box-sizing:border-box;padding:9px 12px 10px 14px;border-radius:12px;background:linear-gradient(100deg,#070c18d9,#070c1899);border:1px solid #ffffff1f;border-left:3px solid var(--qc,#ffb45a);color:#fff;z-index:4;display:none;cursor:pointer;touch-action:manipulation;text-align:left;text-shadow:0 1px 2px #000;transition:opacity .3s}
+#qp{position:fixed;left:10px;top:176px;width:272px;box-sizing:border-box;padding:9px 12px 10px 14px;border-radius:12px;background:linear-gradient(100deg,#070c1899,#070c1855);opacity:.88;backdrop-filter:blur(3px);border:1px solid #ffffff1f;border-left:3px solid var(--qc,#ffb45a);color:#fff;z-index:4;display:none;cursor:pointer;touch-action:manipulation;text-align:left;text-shadow:0 1px 2px #000;transition:opacity .3s}
 #qp .c{font-size:11.5px;font-weight:700;color:var(--qc,#ffb45a);letter-spacing:.3px}
 #qp .t{font-size:15.5px;font-weight:800;line-height:1.32;margin:2px 0 0;word-break:keep-all}
 #qp .r{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12.5px;font-weight:700;color:#e9f1ff}
@@ -24,11 +24,14 @@ export function makeQuest({ LS, isTouch, onOpen }) {
 #qj h3{margin:16px 0 6px;font-size:16px}#qj dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:14px;line-height:1.5}#qj dt{font-weight:800;white-space:nowrap}#qj dd{margin:0;color:#c3d0e4;word-break:keep-all}
 #qj .f{display:flex;gap:8px;margin-top:18px}#qj .f button{flex:1;padding:13px;border-radius:11px;border:1px solid #ffffff2b;background:#ffffff12;color:#fff;font-size:15px;font-weight:800}#qj .f button:last-child{background:#ffb45a;color:#1c0f00;border:0}
 body.menu #qp,body.menu #qm{display:none!important}
-@media (max-height:560px){#qp{left:152px;top:32px;width:236px;padding:6px 10px 7px 12px}#qp .t{font-size:13.5px}#qp .h,#qp .g,#qp .r,#qp .k{font-size:11.5px;margin-top:4px}#qp .h{display:none}#qc div{margin-top:9vh;padding:10px 30px 16px;max-width:52vw}}`;
+@media (orientation:landscape) and (max-height:560px){#qp{left:98px;top:26px;width:210px;padding:6px 38px 7px 10px}#qp .c{font-size:10.5px}#qp .t{font-size:13px}#qp .h,#qp .g,#qp .r,#qp .k{font-size:11px;margin-top:3px}#qp .h{display:none}#qp .fold{width:26px;height:26px}#qp.folded{max-width:min(210px,46vw)}#qc div{margin-top:9vh;padding:10px 30px 16px;max-width:52vw}}`;
   const el = (id, html) => { const d = document.createElement('div'); d.id = id; d.innerHTML = html; document.body.appendChild(d); return d; }, st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const qp = el('qp', '<button class="fold" data-fold="1" title="퀘스트 접기/펼치기" aria-label="퀘스트 접기/펼치기">▾</button><div class="c"></div><div class="t"></div><div class="r"><div class="b"><i></i></div><span></span></div><div class="g"><svg viewBox="0 0 20 20"><path d="M10 1 L17 18 L10 14 L3 18 Z" fill="#fff"/></svg><span></span></div><div class="h"></div><div class="k"></div>'), qm = el('qm', '<div class="d"></div><span></span>'), qc = el('qc', '<div><em></em><strong></strong><p></p></div>'), qj = el('qj', '<section></section>');
   const $ = (r, s) => r.querySelector(s), E = { c: $(qp, '.c'), t: $(qp, '.t'), r: $(qp, '.r'), bar: $(qp, '.b i'), n: $(qp, '.r span'), g: $(qp, '.g'), ar: $(qp, '.g svg'), gt: $(qp, '.g span'), h: $(qp, '.h'), k: $(qp, '.k') }; const set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   let qfold = LS.get('pots_qfold'); qfold = qfold === null ? innerHeight > innerWidth : qfold === '1'; const applyFold = () => { qp.classList.toggle('folded', qfold); const b = qp.querySelector('.fold'); if (b) b.textContent = qfold ? '▸' : '▾'; }; applyFold();
+  /* 가로(새로)모드에서는 퀘스트 창 자동 접기 — 저장된 선택은 건드리지 않고, 접기 버튼으로 다시 펼칠 수 있어요. */
+  const autoFold = () => { if (innerWidth > innerHeight && innerHeight < 560) { qp.classList.add('folded'); const b = qp.querySelector('.fold'); if (b) b.textContent = '▸'; } else applyFold(); };
+  addEventListener('resize', autoFold); addEventListener('orientationchange', autoFold); autoFold();
 
   /* ---------- 이야기 ---------- */
   const CH = [

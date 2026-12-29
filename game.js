@@ -59,7 +59,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbcd3ea, 220, 1600);   // 🌆 멀리까지 보이는 대도시
-const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 2600);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 2600); let fovBase = 70, camK = 1;   /* 작은 화면(폰 세로·가로)에서는 시야를 넓히고 카메라를 조금 멀리 둬요 */
 
 function canvasTex(size, fn) { const c = document.createElement('canvas'); c.width = c.height = size; fn(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
@@ -3856,7 +3856,7 @@ setSkill(curSkill);
 $('hideb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleHide(); }); addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !e.repeat) toggleHide(); });
 $('climb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); climbGo(); });
 $('stealth').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); castStealth(); });
-$('minimap').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); STAGE.mapBig = STAGE.mapBig ? 0 : 1; STAGE.mapT = 0; const cv = $('minimap'), S = STAGE.mapBig ? 430 : 132; cv.classList.toggle('big', !!STAGE.mapBig); if (cv.width !== S) { cv.width = S; cv.height = S; } say(STAGE.mapBig ? '🗺 확대 지도 — 🌀 탈출 마법문이 실제 한 지점에 표시돼요. 다시 누르면 작아져요' : '🗺 미니맵', '#cfe8ff'); });   // 🗺 미니맵 클릭 = 확대/축소
+$('minimap').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); STAGE.mapBig = 0; });   // 🗺 미니맵은 클릭해도 커지지 않아요 (게임 화면 안 가리기)
 { const b = $('hush'), on = (v) => (e) => { e.preventDefault(); e.stopPropagation(); CAVE.hush = v && CAVE.on; b.classList.toggle('on', !!CAVE.hush); if (v && CAVE.on) say('🤫 숨죽이기 — 느려지지만 발소리·발견 범위가 줄어요', '#cfe8ff'); };
   b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); }   // 🤫 꾹 누르는 동안만 숨죽여요
 { const b = $('lamp'); let lx=0, ly=0, down=false;   /* 🏮 누른 채 밀면 등불 켜진 상태로 시선전환 */
@@ -4204,7 +4204,7 @@ function resize() { const w = innerWidth, h = innerHeight; if (w === rzW && h ==
   const sameSize = w === rzW && h === rzH; rzW = w; rzH = h; rzPr = pr; renderer.setSize(w, h, false);
   if (composer._pixelRatio !== pr) composer.setPixelRatio(pr);   /* 후처리 버퍼 해상도도 같이 낮춰야 실제로 가벼워져요 (예전엔 렌더러만 낮춰졌어요) */
   if (!sameSize) composer.setSize(w, h);
-  fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; camera.updateProjectionMatrix(); if (fx.width !== w) fx.width = w; if (fx.height !== h) fx.height = h; }
+  fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; const asp = w / h; fovBase = asp < .7 ? 84 : asp < 1.1 ? 78 : h < 560 ? 76 : 70; camK = asp < .7 ? 1.28 : asp < 1.1 ? 1.15 : h < 560 ? 1.12 : 1; camera.updateProjectionMatrix(); if (fx.width !== w) fx.width = w; if (fx.height !== h) fx.height = h; }
 toon.uniforms.uRuin = { value: 0 }; toon.material.uniforms.uRuin = toon.uniforms.uRuin; toon.material.fragmentShader = toon.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;uniform float uRuin;').replace('gl_FragColor=vec4(o,c.a);', '{float rl=dot(o,vec3(.3,.59,.11));vec3 rg=mix(vec3(rl),o,.50)*vec3(1.05,.93,.80)+vec3(.012,.008,.004);rg=mix(rg,o,smoothstep(.12,.45,o.r-o.b));o=mix(o,rg*(1.-.22*dot(vUv-.5,vUv-.5)*2.),uRuin*.85);}\ngl_FragColor=vec4(o,c.a);'); toon.material.needsUpdate = true;   /* 폐허가 될수록 색이 바래고 매캐해져요 */
 addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(resize, 120); }); resize(); makeCity(); plantTrees(); spawnRivals(5);   /* 주소창이 오르내릴 때 리사이즈가 몰려도 한 번만 버퍼를 다시 잡아요 */
 
@@ -4312,7 +4312,7 @@ function tick() {
   if (fp) {   // 1인칭: 머리 위치에서 그대로 봐요
     camPos.copy(P.pos).add(_v.set(0, 2.6, 0)); camera.position.copy(camPos).addScaledVector(BACK, camKick * .3); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   } else {
-    const want = _t1.copy(P.pos).addScaledVector(BACK, TINY.on ? 3.4 : 9 + clamp((P.vel.length() - 24) * .07, 0, 2.6)).add(_v.set(0, TINY.on ? 1.05 : 3.4, 0)); want.y = Math.max(want.y, heightAt(want.x, want.z) + .5);
+    const want = _t1.copy(P.pos).addScaledVector(BACK, TINY.on ? 3.4 : (9 + clamp((P.vel.length() - 24) * .07, 0, 2.6)) * camK).add(_v.set(0, TINY.on ? 1.05 : 3.4 * camK, 0)); want.y = Math.max(want.y, heightAt(want.x, want.z) + .5);
     camPos.lerp(want, 1 - Math.pow(.002, raw)); camera.position.copy(camPos).addScaledVector(BACK, camKick);
     { const head = _t2.copy(P.pos).add(_v.set(0, TINY.on ? .75 : 2.2, 0)), f = segBuildings(head, camera.position); if (f < 1) { camera.position.lerpVectors(head, camera.position, Math.max(.08, f - .04)); camPos.copy(camera.position); }
       if (!CAVE.on && !TINY.on) { const c = camera.position; let up = 0; const hd = c.distanceTo(head); if (hd < 2) c.y += (2 - hd) * 1.1;   /* 벽에 밀려 모자가 화면을 가리지 않게 */ for (let i = 1; i <= 5; i++) { const t = i / 5; up = Math.max(up, (heightAt(head.x + (c.x - head.x) * t, head.z + (c.z - head.z) * t) + .5 - (head.y + (c.y - head.y) * t)) / t); } if (up > 0) c.y += Math.min(up, 9); } }   // 벽 뒤로 카메라가 들어가지 않게
@@ -4330,7 +4330,7 @@ function tick() {
     _mq.copy(camera.quaternion); _mp.copy(camera.position); camera.position.copy(mp); camera.lookAt(0, 38, 0); camera.quaternion.slerp(_mq, k); camera.position.lerp(_mp, k); }
   if (window.__camFix) { const F = window.__camFix; camera.position.set(...F.p); camera.lookAt(...F.l); }   /* 전/후 비교용 고정 카메라 (개발용) */
   camKick *= Math.pow(.01, raw); hero.visible = !fp; if (fp) trail.visible = false;
-  const fovT = scope ? 22 : (P.dash > 0 ? 92 : 70 + Math.min(10, P.vel.length() * .2)) + fovPunch + camTurnF - (handCam.on && handCam.reachL ? clamp((handCam.reachL - 40) / 240, -.15, 1) * 16 : 0);   /* 멀리 겨눌수록 살짝 당겨 보여요 */ fovPunch *= Math.pow(.05, raw); camera.fov += (fovT - camera.fov) * Math.min(1, raw * 6); camera.updateProjectionMatrix();
+  const fovT = scope ? 22 : (P.dash > 0 ? fovBase + 22 : fovBase + Math.min(10, P.vel.length() * .2)) + fovPunch + camTurnF - (handCam.on && handCam.reachL ? clamp((handCam.reachL - 40) / 240, -.15, 1) * 16 : 0);   /* 멀리 겨눌수록 살짝 당겨 보여요 */ fovPunch *= Math.pow(.05, raw); camera.fov += (fovT - camera.fov) * Math.min(1, raw * 6); camera.updateProjectionMatrix();
   if (shake > 0) { camera.position.add(_v.set(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake, rnd(-.5, .5) * shake)); shake = Math.max(0, shake - raw * 2.5); }
   sun.target.position.set(Math.round(P.pos.x / 3) * 3, Math.round(P.pos.y / 3) * 3, Math.round(P.pos.z / 3) * 3); sun.position.copy(sun.target.position).add(_v.set(90, 180, 56));   /* 그림자 기준점을 3m씩 끊어 떨림을 없애요 */
 

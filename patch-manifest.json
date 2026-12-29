@@ -1,22 +1,22 @@
 {
- "v": "1798200460",
- "note": "v49: 엔딩 크레딧에 다 깬 사람 이름·걸린 시간·랭킹 기록 추가",
+ "v": "1798548335",
+ "note": "v50: 전체화면 모드·가로모드 UI 축소/투명·미니맵 클릭 확대 끔·작은 화면 카메라 시야 조정·갤럭시/아이폰 링크 대응",
  "files": {
   ".nojekyll": {
    "bytes": 0,
    "sha256": "e3b0c44298fc1c14"
   },
   "CLAUDE.md": {
-   "bytes": 2856,
-   "sha256": "6496e13c6c0227ff"
+   "bytes": 2843,
+   "sha256": "d1f92c0a5e6695d1"
   },
   "HANDOFF.md": {
-   "bytes": 23674,
-   "sha256": "08710543b6fc19b4"
+   "bytes": 23668,
+   "sha256": "fc6fa7b002f6a36b"
   },
   "README.md": {
-   "bytes": 848,
-   "sha256": "1a89697a88c54710"
+   "bytes": 842,
+   "sha256": "741302c327cba15a"
   },
   "action.js": {
    "bytes": 20334,
@@ -31,16 +31,16 @@
    "sha256": "8b52d03f03154c2d"
   },
   "game.js": {
-   "bytes": 663591,
-   "sha256": "9ad1bc1a9fead6e4"
+   "bytes": 663590,
+   "sha256": "a5228e56e3ff348b"
   },
   "hand_worker.js": {
    "bytes": 2237,
    "sha256": "4757aade5d889364"
   },
   "index.html": {
-   "bytes": 22520,
-   "sha256": "5121defa66ef9fb3"
+   "bytes": 26929,
+   "sha256": "eac658a3f8631473"
   },
   "lab/hand-magnet/index.html": {
    "bytes": 21866,
@@ -414,6 +414,10 @@
    "bytes": 32070,
    "sha256": "e54fabede589195f"
   },
+  "manifest.webmanifest": {
+   "bytes": 176,
+   "sha256": "a57a27c908b7a3da"
+  },
   "music.js": {
    "bytes": 7200,
    "sha256": "025fe5f32be72fb9"
@@ -427,8 +431,8 @@
    "sha256": "f93ca86eae2c20af"
   },
   "quest.js": {
-   "bytes": 16975,
-   "sha256": "2078941061dc6bb2"
+   "bytes": 17589,
+   "sha256": "61a9b6c1e191ab45"
   },
   "real.js": {
    "bytes": 77083,
@@ -436,7 +440,7 @@
   },
   "reaper.js": {
    "bytes": 12929,
-   "sha256": "ad6f177fa26ca357"
+   "sha256": "01757ca5ff13ef09"
   },
   "ruins.js": {
    "bytes": 25820,
@@ -455,12 +459,8 @@
    "sha256": "906c1677f27bdfcd"
   },
   "voice.js": {
-   "bytes": 25610,
-   "sha256": "c4267940a7dab255"
-  },
-  "version.json": {
-   "bytes": 115,
-   "sha256": "863080de4bf2b869"
+   "bytes": 25136,
+   "sha256": "070c4bc7aa210641"
   }
  }
 }

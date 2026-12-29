@@ -2887,6 +2887,13 @@ function finHit(n, pos, kind = 'hole') { if (!FIN.on || FIN.phase !== 'fight' ||
   FIN.hp -= n; burst(pos, 24 + n * .5, 15, 0xff5a2a, .65); dmgPop(n, pos, kind === 'cut' ? '#dff4ff' : '#ffd36a'); shake = Math.max(shake, .35);
   if (FIN.hp <= FIN.max / 2 && !FIN.saidHalf) { FIN.saidHalf = 1; say('💀 해골이 갈라진다 — 반 왔다! 몰아쳐라', '#ffb080'); impact(2); }
   finHud(); if (FIN.hp <= 0) finalWin(); }
+function finRank(secs) { const box = FIN.el.querySelector('#finrank'), inp = box.querySelector('input'), list = box.querySelector('ol');
+  const load = () => { try { return JSON.parse(LS.get('pots_rank') || '[]'); } catch (_) { return []; } };
+  const fmt = (s) => Math.floor(s / 60) + '분 ' + String(Math.floor(s % 60)).padStart(2, '0') + '초';
+  const paint = (me) => { list.innerHTML = load().slice(0, 5).map((r, i) => '<li style="' + (r === me ? 'color:#ffe9a8' : '') + '">' + (i + 1) + '위 ' + r.n.replace(/[<>&]/g, '') + ' · ' + fmt(r.t) + '</li>').join('') || '<li>아직 기록이 없어요</li>'; };
+  box.querySelector('#fintime').textContent = '⏱ 걸린 시간 ' + fmt(secs); paint();
+  box.querySelector('button').onclick = () => { const n = inp.value.trim().slice(0, 12) || '이름 없음'; const me = { n, t: Math.round(secs) }; const a = load(); a.push(me); a.sort((x, y) => x.t - y.t); try { LS.set('pots_rank', JSON.stringify(a.slice(0, 20))); } catch (_) {} inp.disabled = true; box.querySelector('button').disabled = true; paint(me); };
+  setTimeout(() => { if (FIN.phase === 'ending') box.style.display = 'block'; }, 4000); }
 function finalWin() { if (FIN.phase !== 'fight') return; FIN.phase = 'ending'; FIN.t = 0; FIN.done = true;
   try { LS.set('pots_ending', '1'); } catch (_) {}
   $('bossbar').style.display = 'none'; if (FIN.proxy) scene.remove(FIN.proxy);
@@ -2898,6 +2905,7 @@ function finalWin() { if (FIN.phase !== 'fight') return; FIN.phase = 'ending'; F
     d.style.cssText = 'position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;text-align:center;font-family:system-ui,sans-serif;color:#fff;text-shadow:0 2px 18px #000';
     d.innerHTML = '<div id="finwin" style="position:absolute;left:0;right:0;top:22%;opacity:0;transition:opacity 1.2s"><div style="font-size:clamp(30px,8vw,58px);font-weight:900;letter-spacing:2px">승리하셨습니다</div><div style="margin-top:10px;font-size:clamp(16px,4.4vw,26px);font-weight:700;color:#cfe0ff">다른 우주를 구하러 가세요</div></div>'
       + '<div id="fincred" style="position:absolute;left:0;right:0;top:105%;line-height:2.1;font-weight:700"><div style="font-size:clamp(24px,6vw,40px);font-weight:900">팟뮤레이션</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법사 군단 · 태양거신 · 기계왕 · 여우불</div><div style="font-size:clamp(15px,4vw,20px);color:#d8e4ff">마법군사 추격 · 동굴탐험 · 개미왕</div><div style="font-size:clamp(15px,4vw,20px);color:#ffb0a0">마지막 영역해제 해골</div><div style="margin-top:26px;font-size:clamp(22px,6vw,36px);font-weight:900;color:#ffe9a8">하승룡 만듦</div><div style="margin-top:18px;font-size:14px;color:#aab8d8">— THE END —</div></div>'
+      + '<div id="finrank" style="position:absolute;left:50%;bottom:15%;transform:translateX(-50%);display:none;pointer-events:auto;background:#101830cc;border:1px solid #fff6;border-radius:16px;padding:12px 16px;min-width:min(320px,86vw)"><div id="fintime" style="font-weight:900;color:#ffe9a8"></div><div style="margin:8px 0;font-weight:800">🏆 다 깬 사람 이름</div><input maxlength="12" placeholder="이름" style="padding:9px 12px;border-radius:999px;border:0;width:55%;font-size:16px;text-align:center"> <button style="padding:9px 14px;border-radius:999px;border:0;background:#ffe9a8;font-weight:900">기록</button><ol style="margin:10px 0 0;padding:0;list-style:none;line-height:1.7;font-weight:700"></ol></div>'
       + '<button id="finagain" style="position:absolute;left:50%;bottom:7%;transform:translateX(-50%);pointer-events:auto;display:none;padding:12px 22px;border-radius:999px;border:1px solid #fff8;background:#1a2340cc;color:#fff;font-size:16px;font-weight:800">🌅 처음부터 다시</button>';
     document.body.appendChild(d);
     d.querySelector('#finagain').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); location.reload(); }); }
@@ -2905,6 +2913,7 @@ function finalWin() { if (FIN.phase !== 'fight') return; FIN.phase = 'ending'; F
   const win = FIN.el.querySelector('#finwin'), cred = FIN.el.querySelector('#fincred'), again = FIN.el.querySelector('#finagain');
   win.style.opacity = 0; cred.style.transition = 'none'; cred.style.top = '105%'; again.style.display = 'none';
   requestAnimationFrame(() => { win.style.opacity = 1; cred.style.transition = 'top 13s linear 2.6s'; cred.style.top = '-62%'; });
+  finRank(Math.max(1, (Date.now() - (window.__runStart || Date.now())) / 1000));
   setTimeout(() => { if (FIN.phase === 'ending') again.style.display = 'block'; }, 15500); }
 function updateFinal(dt) { if (!FIN.on) return; FIN.t += dt; const g = FIN.g, rp = FIN.rp; if (!g || !rp) return;
   if (FIN.phase === 'ending') {   // 다른 우주로 날아가는 연출: 해골은 가라앉아 사라지고, 주인공은 별 사이로 가속
@@ -3229,7 +3238,7 @@ function cast(key, src = '') {
 /* ---------- 입력: 키보드·마우스 (좌클릭 짧게 = 빔, 길게 = 기 모아 대폭발) ---------- */
 const keys = {}; let started = false; const SPAWN = { x: 14, z: 20, yaw: 0 };   // 큰길 한복판: 북쪽으로 고층 빌딩 사이가 트여 보이는 자리
 document.body.classList.add('menu');
-$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; document.body.classList.remove('menu'); introT = 2.4; P.pos.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + .3, SPAWN.z); P.yaw = SPAWN.yaw; P.pitch = -.02; if (mode === 'friend') setTimeout(() => NET.invite(), 350); STAGE.on = true; STAGE.phase = 'legion'; for (const e of enemies) e.cd = rnd(8, 11); setTimeout(() => { const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });   // 모든 모드 통합: 기본→밤→동굴탐험 한 흐름만
+$('start').addEventListener('pointerdown', (e) => { const mode = e.target.dataset && e.target.dataset.mode; if (!mode) return; started = true; window.__runStart = Date.now(); document.body.classList.remove('menu'); introT = 2.4; P.pos.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + .3, SPAWN.z); P.yaw = SPAWN.yaw; P.pitch = -.02; if (mode === 'friend') setTimeout(() => NET.invite(), 350); STAGE.on = true; STAGE.phase = 'legion'; for (const e of enemies) e.cd = rnd(8, 11); setTimeout(() => { const lab = new URLSearchParams(location.search).get('lab'); if (lab === 'ik') makeIKLab(); }, 50); $('start').remove(); sfx.init(); if (!isTouch) canvas.requestPointerLock?.(); });   // 모든 모드 통합: 기본→밤→동굴탐험 한 흐름만
 addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat) quickCut(); if (e.code === 'Tab' && started) { e.preventDefault(); QUEST.show(!QUEST.open); } });
 const KEYMAP = { Digit1: 'fire', Digit2: 'blackhole', Digit3: 'kon', Digit4: 'aptdrop', Digit5: 'sinkhole', Digit6: 'domain', Digit7: 'barrier', Digit8: 'cleave', Digit9: 'thunder', Digit0: 'wind', KeyT: 'thunder', KeyG: 'wind', KeyE: 'earth', KeyM: 'mirror', KeyU: 'tsunami' };
 let kdT = 0, kdC = '';

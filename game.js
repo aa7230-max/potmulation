@@ -53,7 +53,7 @@ const saveCfg = () => { try { localStorage.setItem('potmul_cfg', JSON.stringify(
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 const PR_MAX = isTouch ? (Math.min(screen.width, screen.height) >= 700 ? 1.1 : 1.35) : 2;   // v48: 외부 링크(인앱 브라우저) 끊김 줄이려고 패드·폰 해상도 상한을 낮췄어요 (느리면 자동으로 더 낮춰요)
-let pr = Math.min(devicePixelRatio, CFG.q === 'high' ? 2 : CFG.q === 'low' ? .75 : PR_MAX);
+let pr = Math.min(devicePixelRatio, CFG.q === 'high' ? 2 : CFG.q === 'low' ? .85 : PR_MAX); let qStage = 0, shDiv = 2;   /* v52 자동 그래픽: 해상도부터 깎지 않아요(흐려짐 방지) — 후처리·그림자 빈도부터 줄이고 해상도는 1.0 아래로 안 내려요 */
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -3770,7 +3770,7 @@ async function checkUpdate(manual) {
   $('setb').classList.toggle('dot', !!newVer); $('updgo').style.display = newVer ? 'block' : 'none';
   $('updst').textContent = newVer ? `🆕 새 패치가 있어요 (${newVer})` : `✅ 최신 버전이에요 (${loadedVer})`;
 }
-function applyQuality() { const t = CFG.q === 'high' ? Math.min(devicePixelRatio, 2) : CFG.q === 'low' ? .75 : Math.min(devicePixelRatio, PR_MAX); pr = t; renderer.setPixelRatio(pr); resize(); bloom.enabled = CFG.q !== 'low'; renderer.shadowMap.enabled = CFG.q !== 'low'; }
+function applyQuality() { const t = CFG.q === 'high' ? Math.min(devicePixelRatio, 2) : CFG.q === 'low' ? .85 : Math.min(devicePixelRatio, PR_MAX); pr = t; qStage = 0; shDiv = 2; renderer.setPixelRatio(pr); resize(); bloom.enabled = CFG.q !== 'low'; renderer.shadowMap.enabled = CFG.q !== 'low'; }
 function syncSet() { document.querySelectorAll('#setp [data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === CFG.q)); document.querySelectorAll('#setp [data-gm]').forEach((b) => b.classList.toggle('on', b.dataset.gm === (CFG.gm || 'base')));
   $('setbgm').textContent = CFG.bgm ? '🎵 음악 켜짐' : '🎵 음악 꺼짐'; $('setvfly').textContent = CFG.vfly ? '🕊️ 보는 방향으로 날기 켜짐' : '🕊️ 보는 방향으로 날기 꺼짐'; $('setbgm').classList.toggle('on', !!CFG.bgm); $('setvfly').classList.toggle('on', !!CFG.vfly);
   $('setmute').textContent = CFG.mute ? '🔇 소리 꺼짐' : '🔊 소리 켜짐'; $('setvib').textContent = CFG.vib ? '📳 진동 켜짐' : '📴 진동 꺼짐'; $('setsens').value = CFG.sens; $('sensv').textContent = CFG.sens.toFixed(1); }
@@ -3830,26 +3830,19 @@ function updateSkillCharge(raw) {
 }
 function setSkill(k) { curSkill = k; $('skme').textContent = SK[k].em; $('skmn').textContent = SK[k].kr; try { localStorage.setItem('potmul_skill', k); } catch (e) {} }
 setSkill(curSkill);
-{ /* 🎯 스킬 버튼 1칸: 탭 = 시전, 꾹 = 차징, 꾹 누르면 스킬 휠이 펼쳐져서 손가락을 옮겨 놓으면 스킬이 바뀌어요 */
-  const m = $('skm'), W = $('wheel'); let down = false, wheelOn = false, wt = 0, lx = 0, ly = 0, over = null, startK = null, sx0 = 0, sy0 = 0;
+{ /* 🎯 스킬 작동칸은 작동만 해요(탭=시전, 꾹=차징, 밀면 조준). 다른 스킬 보기는 🎯 스킬 버튼을 눌렀을 때만 열려요 (v52) */
+  const m = $('skm'), W = $('wheel'); let down = false, lx = 0, ly = 0, startK = null;
   const layout = () => { const r = m.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, its = [...W.children], n1 = 5;
     its.forEach((it, i) => { const ring = i < n1 ? 0 : 1, idx = ring ? i - n1 : i, cnt = ring ? its.length - n1 : n1, R = ring ? 182 : 116, a = Math.PI * (.5 + .5 * (cnt > 1 ? idx / (cnt - 1) : .5));   /* 버튼 위·왼쪽으로 부채꼴 두 줄 */
       it.style.left = (cx + Math.cos(a) * R - 23) + 'px'; it.style.top = (cy - Math.sin(a) * R - 23) + 'px'; it.classList.toggle('cur', it.dataset.k === curSkill); }); };
-  const openWheel = () => { if (wheelOn || !down) return; wheelOn = true; layout(); W.classList.add('on'); try { navigator.vibrate && CFG.vib && navigator.vibrate(12); } catch (e) {} };
-  let keepT = 0; const closeWheel = () => { clearTimeout(keepT); wheelOn = false; W.classList.remove('on'); [...W.children].forEach((c) => c.classList.remove('hov')); };
-  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; if (W.classList.contains('keep')) closeWheel(); W.classList.remove('keep'); down = true; over = null; lx = sx0 = e.clientX; ly = sy0 = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
-    startK = curSkill; if (SK[startK] && startK !== 'domain' && cd[startK] <= 0) skillChargeStart(startK);   /* 베기도 누르는 순간 그리기 창이 열리고, 누른 채 밀면 방향을 돌려요 */
-    clearTimeout(wt); wt = setTimeout(openWheel, 380); });
+  let keepT = 0; const closeWheel = () => { clearTimeout(keepT); W.classList.remove('on', 'keep'); [...W.children].forEach((c) => c.classList.remove('hov')); };
+  m.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return; closeWheel(); down = true; lx = e.clientX; ly = e.clientY; try { m.setPointerCapture(e.pointerId); } catch (_) {}
+    startK = curSkill; if (SK[startK] && startK !== 'domain' && cd[startK] <= 0) skillChargeStart(startK); });   /* 작동칸: 누르는 순간 차징 시작 (휠은 안 열려요) */
   m.addEventListener('pointermove', (e) => { if (!down) return;
-    if (wheelOn) { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('#wheel button'); [...W.children].forEach((c) => c.classList.toggle('hov', c === b)); over = b ? b.dataset.k : null; if (b) return; }   /* 휠 위가 아니면 계속 조준 */
-    if (Math.hypot(e.clientX - sx0, e.clientY - sy0) > 14) clearTimeout(wt);   /* 밀어서 조준하기 시작하면 휠은 안 열어요 */
     const sn = (scope ? .3 : 1) * CFG.sens; P.yaw -= (e.clientX - lx) * .007 * sn; P.pitch = clamp(P.pitch - (e.clientY - ly) * .007 * sn, -1.3, 1.2); lx = e.clientX; ly = e.clientY; });   // 누른 채 밀어서 조준
-  const up = (e) => { if (!down) return; e.preventDefault(); down = false; clearTimeout(wt);
-    if (wheelOn && over && over !== curSkill) { closeWheel(); skillChargeCancel(); setSkill(over); say(`${SK[over].em} ${SK[over].kr} 선택`, '#dff4ff'); return; }   // 다른 스킬로 바꾸기 (시전 안 함)
-    if (wheelOn) { wheelOn = false; clearTimeout(keepT); W.classList.add('keep'); keepT = setTimeout(() => { W.classList.remove('on', 'keep'); [...W.children].forEach((c) => c.classList.remove('hov')); }, 2000); }   /* 손을 떼도 2초 동안 휠이 떠 있어서 탭으로 고를 수 있어요 */
-    else closeWheel();
+  const up = (e) => { if (!down) return; e.preventDefault(); down = false;
     if (skc.key) skillChargeEnd(); else if (!(startK === 'cleave' && slashWin)) skillChargeStart(startK); };   // 탭 = 바로 시전 (베기·영역해제도)
-  m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); addEventListener('resize', () => wheelOn && layout());
+  m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); addEventListener('resize', () => W.classList.contains('on') && layout());
   $('skp').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.init(); if (!started) return;   /* 🎯 탭하면 스킬 휠이 4초 떠 있고, 고르기만 해요 (시전 안 함) */
     if (W.classList.contains('on')) { closeWheel(); W.classList.remove('keep'); return; } layout(); W.classList.add('on', 'keep'); clearTimeout(keepT); keepT = setTimeout(() => W.classList.remove('on', 'keep'), 4000); try { navigator.vibrate && CFG.vib && navigator.vibrate(10); } catch (_) {} });
 }
@@ -4256,8 +4249,13 @@ function tick() {
     foeNear = fps < 38 ? 14 : fps > 57 ? 24 : foeNear;
     if (REAL && started && fps < 24) { REAL.slow = (REAL.slow || 0) + 1; if (REAL.slow === 14) say('🐢 화면이 느리면 ⚙️ 설정에서 🎬 실사풍을 눌러 꺼 보세요', '#ffe0a0'); } else if (REAL && REAL.slow < 14) REAL.slow = 0;
     if (CFG.q !== 'auto') { qDown = qUp = 0; }
-    else if (fps < 45) { qUp = 0; qDown++; if ((fps < 30 || qDown >= 2) && qClock - qLast > 2.5 && pr > .7) { pr = Math.max(.7, pr - .15); renderer.setPixelRatio(pr); resize(); qDown = 0; qLast = qClock; if (pr <= .85) bloom.enabled = false; } }
-    else if (fps > 57) { qDown = 0; qUp++; if (qUp >= 4 && qClock - qLast > 10 && pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .1, PR_MAX); renderer.setPixelRatio(pr); resize(); qUp = 0; qLast = qClock; if (pr >= 1 && !bloom.enabled) bloom.enabled = true; } }
+    else if (fps < 45) { qUp = 0; qDown++; if ((fps < 30 || qDown >= 2) && qClock - qLast > 3) { qDown = 0; qLast = qClock;
+      if (qStage === 0) { qStage = 1; bloom.enabled = false; shDiv = 3; }   /* 1단계: 빛 번짐 끄기+그림자 덜 그리기 — 화면은 안 흐려져요 */
+      else if (pr > 1.02) { qStage = 2; pr = Math.max(1, pr - .1); renderer.setPixelRatio(pr); resize(); }   /* 2단계: 해상도는 1.0까지만 (그 아래는 흐려서 안 내려요) */
+      else if (qStage < 3) { qStage = 3; shDiv = 4; foeNear = 10; } } }   /* 3단계: 그림자·먼 적 표시를 더 줄여 속도 확보 */
+    else if (fps > 57) { qDown = 0; qUp++; if (qUp >= 5 && qClock - qLast > 12) { qUp = 0; qLast = qClock;
+      if (pr < Math.min(devicePixelRatio, PR_MAX) - .01) { pr = Math.min(pr + .08, PR_MAX); renderer.setPixelRatio(pr); resize(); }
+      else if (qStage > 0) { qStage--; if (qStage === 0) { bloom.enabled = true; shDiv = 2; } else if (qStage === 1) shDiv = 3; } } }
     else { qDown = qUp = 0; } }
   if (QUEST.open && !NET.on) { MUSIC.tick(AC, raw, { heat: .05, mode: 'day', on: CFG.bgm && !CFG.mute, vol: .4 }); return; }   // 📜 일지를 보는 동안은 멈춰요 (같이 할 때는 계속)
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }
@@ -4353,7 +4351,7 @@ function tick() {
   if (!SPACE.on && (lostT -= raw) < 0) { lostT = .7; let n = 0; for (const b of buildings) if (b.userData.id && !b.userData.slab) n++; cityN = Math.max(cityN, n); lostK = clamp((cityN - n) / (cityN * .62), 0, 1); }
   DIS.tick(dt, MODE, TINY.on, P.pos.x, P.pos.z, lostK); warSky(); prismTick(dt); toon.uniforms.uRuin.value = DIS.ruin * (CAVE.on || KW.on || SPACE.on ? 0 : 1); if (REAL) { REAL.U.uTm.value = time % 1000; DIS.AL.forEach((a, i) => REAL.U.uAl.value[i].copy(a)); }
   if (REAL) { REAL.tick(raw, time, SPACE.on ? 'space' : MODE, SUN_U.uHeat.value, fxGround); const nt = SPACE.on || CAVE.on || TINY.night; bloom.strength = KW.on ? .34 : nt ? .5 : .3; bloom.threshold = KW.on ? 1.05 : nt ? .8 : 1; REAL.pre(sun, hemi); }
-  if (isTouch) { renderer.shadowMap.autoUpdate = false; if ((shF ^= 1)) renderer.shadowMap.needsUpdate = true; }   // 패드에서는 그림자를 두 번에 한 번만 다시 그려요
+  if (isTouch) { renderer.shadowMap.autoUpdate = false; if ((shF = (shF + 1) % shDiv) === 0) renderer.shadowMap.needsUpdate = true; }   // 그림자는 shDiv번에 한 번만 다시 그려요 (느릴수록 자동 그래픽이 간격을 늘려요)
   composer.render(); if (REAL) REAL.post(sun, hemi);
   if (wantSnap) { wantSnap = false; takeSnap(); }
 }

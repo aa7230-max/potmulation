@@ -201,7 +201,16 @@ const cloudLayer = (() => {
   m.rotation.x = Math.PI / 2; m.position.y = 230; scene.add(m); window.__cloudMesh = m; return t;
 })();
 
-let normalsDirty = false;
+let normalsDirty = false, nRect = null;   /* v54: 스킬로 땅이 파일 때 전체(28k 삼각형) 법선을 다시 계산하지 않고 파인 부분만 고쳐요 */
+function groundRange(attr, j0, j1, i0, i1) { if (!attr.addUpdateRange) return; const W = GN + 1; for (let j = j0; j <= j1; j++) attr.addUpdateRange((j * W + i0) * 3, (i1 - i0 + 1) * 3); }
+function groundFull() { const g = ground.geometry; for (const k of ['position', 'color', 'normal']) g.attributes[k].clearUpdateRanges && g.attributes[k].clearUpdateRanges(); normalsDirty = 2; nRect = null; }
+function fixNormals() { if (!normalsDirty) return; const g = ground.geometry, pa = g.attributes.position.array, na = g.attributes.normal.array, W = GN + 1;
+  if (normalsDirty === 2 || !nRect) { g.computeVertexNormals(); g.attributes.normal.needsUpdate = true; }
+  else { const [i0, i1, j0, j1] = nRect; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = (j * W + i) * 3, il = Math.max(i - 1, 0), ir = Math.min(i + 1, GN), ju = Math.max(j - 1, 0), jd = Math.min(j + 1, GN);
+      const dx = (pa[(j * W + ir) * 3 + 1] - pa[(j * W + il) * 3 + 1]) / ((ir - il) * GSTEP), dz = (pa[(jd * W + i) * 3 + 1] - pa[(ju * W + i) * 3 + 1]) / ((jd - ju) * GSTEP), inv = 1 / Math.hypot(dx, 1, dz);
+      na[k] = -dx * inv; na[k + 1] = inv; na[k + 2] = -dz * inv; }
+    groundRange(g.attributes.normal, j0, j1, i0, i1); g.attributes.normal.needsUpdate = true; }
+  normalsDirty = false; nRect = null; }
 function heightAt(x, z) {
   if (CAVE.on) return caveH(x, z);
   const ox = Math.max(0, Math.abs(x) - 150), oz = Math.max(0, Math.abs(z) - 150);
@@ -252,7 +261,8 @@ function crater(at, radius, depth, debris = true, swirl = 0, burn = 1) { if (SPA
       ca[k * 3] = Math.max(.04, ca[k * 3] * m); ca[k * 3 + 1] = Math.max(.035, ca[k * 3 + 1] * m * .97); ca[k * 3 + 2] = Math.max(.03, ca[k * 3 + 2] * m * .93); }
     else if (d < 1.4 && depth) { p[k * 3 + 1] += depth * .22 * (1 - (d - 1) / .4) * rnd(.6, 1.4); if (depth < 0 && baseH[k * 3 + 1] >= WATER) p[k * 3 + 1] = Math.max(p[k * 3 + 1], WATER + .3); }
   }
-  pos.needsUpdate = col.needsUpdate = true; normalsDirty = true;
+  groundRange(pos, j0, j1, i0, i1); groundRange(col, j0, j1, i0, i1); pos.needsUpdate = col.needsUpdate = true;
+  { const r = [Math.max(i0 - 1, 0), Math.min(i1 + 1, GN), Math.max(j0 - 1, 0), Math.min(j1 + 1, GN)]; nRect = nRect ? [Math.min(nRect[0], r[0]), Math.max(nRect[1], r[1]), Math.min(nRect[2], r[2]), Math.max(nRect[3], r[3])] : r; if (normalsDirty !== 2) normalsDirty = 1; }
   if (depth && !CAVE.on && !TINY.on) { CITY.hitLamps(at, radius * .95); CITY.hitCars(_cr.set(at.x, heightAt(at.x, at.z), at.z), radius * 1.15, (p, c) => { for (let i = 0; i < 6; i++) addChunk(p, _v2.set(rnd(-9, 9), rnd(8, 20), rnd(-9, 9)), rnd(.4, 1.1), _cT.setHex(i % 2 ? c : 0x1a1c20)); burst(p, 34, 14, 0xffa040, .7); puff(p, 5, 0xff7a20, .6, true); puff(p, 6, 0x2a2826, 2.2); if (REAL) REAL.light(p, 0xff9a4a, 900, 45, .5); sfx.boom(.45); DIS.fireAt(p.x, p.y - .8, p.z, 1.7); DIS.evac(p.x, p.z, 2.4, 2, at, .5); }); }   // 🚗 휘말린 차·가로등
   if (depth) killTrees(at, radius * 1.1);
   if (debris && depth) {
@@ -389,8 +399,8 @@ function killTrees(at, R) {
 /* ---------- 파편 (인스턴스 물리) ---------- */
 const MAXC = isTouch ? 600 : 1300;
 const chunkMesh = new THREE.InstancedMesh(bGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .9 }), MAXC);
-if (REAL) { chunkMesh.geometry = REAL.shard(.66); REAL.k(chunkMesh.material, 'debris'); } chunkMesh.castShadow = true; chunkMesh.frustumCulled = false; chunkMesh.setColorAt(0, STONE_COL); scene.add(chunkMesh);
-const chunks = [];
+if (REAL) { chunkMesh.geometry = REAL.shard(.66); REAL.k(chunkMesh.material, 'debris'); } chunkMesh.castShadow = !isTouch;   /* v54: 폰에선 작은 파편 그림자를 끄고 그림자 패스를 가볍게 */ chunkMesh.frustumCulled = false; chunkMesh.setColorAt(0, STONE_COL); scene.add(chunkMesh);
+const chunks = []; let chunkColDirty = true;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
 const _cT = new THREE.Color();
 function crackStart(b, at, power) {
@@ -420,7 +430,7 @@ function updateCracks(dt) {   // ② 0.22초: 흔들리며 반대쪽으로 기�
   }
 }
 function addChunk(p, v, s, col = STONE_COL, sv = null) {
-  if (chunks.length >= MAXC) chunks.shift();
+  if (chunks.length >= MAXC) chunks.shift(); chunkColDirty = true;
   chunks.push({ p: p.clone(), v: v.clone(), q: new THREE.Quaternion().setFromEuler(_e.set(rnd(0, 6), rnd(0, 6), 0)), w: new THREE.Vector3(rnd(-4, 4), rnd(-4, 4), rnd(-4, 4)), s, col: col && col.isColor ? col.clone() : col, sv, held: 0, rest: 0 });
 }
 const MAT_DEBRIS = { office: [new THREE.Vector3(1, .14, .75), [0x9cc4e2, 0xbfdcef, 0x6f98bd]], brick: [new THREE.Vector3(1, .5, .48), [0x9a4a36, 0xb35a40, 0x7b3a2b]], apt: [new THREE.Vector3(1, .78, .9), [0xd9d3c6, 0xbfb8aa, 0xe8e2d6]], stone: [new THREE.Vector3(1, .9, 1), [0x9a958c, 0x7f7a72, 0xb3ada3]] };
@@ -480,9 +490,11 @@ function collideBuildings(h = 0) { if (!CAVE.on && !TINY.on && !SPACE.on) collid
 }
 function updateChunks(dt) {
   splashBudget = 5;
-  for (let i = chunks.length - 1; i >= 0; i--) if (chunks[i].dead) chunks.splice(i, 1);
+  for (let i = chunks.length - 1; i >= 0; i--) if (chunks[i].dead) { chunks.splice(i, 1); chunkColDirty = true; }
+  let mDirty = false;
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
+    if (!c.held && c.rest >= 1.5 && c.mDone && !chunkColDirty) continue;   /* v54: 멈춘 파편은 행렬·색을 다시 안 올려요 */
     if (!c.held && c.rest < 1.5) {
       const py = c.p.y;
       if (SPACE.on) { c.v.multiplyScalar(1 - dt * .25); if ((c.age = (c.age || 0) + dt) > 9) c.dead = 1; } else c.v.y -= 22 * dt; if (c.thrown > 0) { c.thrown -= dt; c.v.y += 17 * dt; thrownHit(c); } c.p.addScaledVector(c.v, dt); _q.setFromEuler(_e.set(c.w.x * dt, c.w.y * dt, c.w.z * dt)); c.q.multiply(_q);
@@ -491,12 +503,14 @@ function updateChunks(dt) {
       const fl = heightAt(c.p.x, c.p.z) + c.s * .5;
       if (c.p.y < fl) { c.p.y = fl; c.v.y *= -.3; c.v.x *= .7; c.v.z *= .7; c.w.multiplyScalar(.6); if (c.v.lengthSq() < .5) c.rest += dt; }
     }
-    _m.compose(c.p, c.q, c.sv ? _s.copy(c.sv).multiplyScalar(c.s) : _s.setScalar(c.s));   /* 재질별 모양 (유리=얇은 판, 벽돌=납작) */ chunkMesh.setMatrixAt(i, _m); chunkMesh.setColorAt(i, c.col);
+    _m.compose(c.p, c.q, c.sv ? _s.copy(c.sv).multiplyScalar(c.s) : _s.setScalar(c.s));   /* 재질별 모양 (유리=얇은 판, 벽돌=납작) */ chunkMesh.setMatrixAt(i, _m); mDirty = true; c.mDone = !c.held && c.rest >= 1.5 ? 1 : 0;
+    if (chunkColDirty) chunkMesh.setColorAt(i, c.col);
   }
-  chunkMesh.count = chunks.length; chunkMesh.instanceMatrix.needsUpdate = true; if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
+  chunkMesh.count = chunks.length; if (mDirty || chunkColDirty) chunkMesh.instanceMatrix.needsUpdate = true;
+  if (chunkColDirty && chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true; chunkColDirty = false;
 }
 function pushChunks(center, radius, power, up = 6) {
-  for (const c of chunks) { const d = _v.copy(c.p).sub(center), L = d.length(); if (L < radius) { const k = 1 - L / radius; c.rest = 0; c.held = 0; c.v.addScaledVector(d.normalize(), power * k); c.v.y += up * k; c.w.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); } }
+  for (const c of chunks) { const d = _v.copy(c.p).sub(center), L = d.length(); if (L < radius) { const k = 1 - L / radius; c.rest = 0; c.held = 0; c.mDone = 0; c.v.addScaledVector(d.normalize(), power * k); c.v.y += up * k; c.w.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); } }
 }
 function blastArea(at, R, power, dmgBig) { orbHit(at, R, false);
   for (const b of [...buildings]) if (Math.hypot(b.position.x - at.x, b.position.z - at.z) < R + Math.max(b.userData.w, b.userData.d) / 2) shatter(b, at, power);
@@ -506,7 +520,7 @@ function blastArea(at, R, power, dmgBig) { orbHit(at, R, false);
 }
 
 /* ---------- 연기·불티 (풀 재사용, 할당 없음) ---------- */
-const PUFFN = isTouch ? 70 : 140, puffs = []; let puffHead = 0;
+const PUFFN = isTouch ? 44 : 140,   /* v54: 연기 스프라이트 드로우콜 축소 */ puffs = []; let puffHead = 0;
 for (let i = 0; i < PUFFN; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; scene.add(m); puffs.push({ m, t: 0, life: 0, size: 1, vy: 1, rot: 0 }); }
 function puff(pos, size, color = 0x9a9da3, life = 2.2, add = false) {
   if (REAL) return REAL.puff(pos, size, color, life, add);
@@ -518,18 +532,19 @@ const SPK = isTouch ? 500 : 900, spkGeo = new THREE.BufferGeometry(), spkPos = n
 spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3)); spkGeo.setAttribute('color', new THREE.BufferAttribute(spkCol, 3));
 const sparks = new THREE.Points(spkGeo, new THREE.PointsMaterial({ size: .4, map: softTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 sparks.frustumCulled = false; scene.add(sparks);
-const spk = []; let spkHead = 0; for (let i = 0; i < SPK; i++) spk.push({ p: new THREE.Vector3(0, -99, 0), v: new THREE.Vector3(), t: 1, life: 0, c: new THREE.Color(), g: 9 });
-function spark(p, v, color, life = .6, g = 9) { if (REAL) return REAL.spark(p, v, color, life, g); const s = spk[spkHead]; spkHead = (spkHead + 1) % SPK; s.p.copy(p); s.v.copy(v); s.t = 0; s.life = life; s.c.set(color); s.g = g; }
-function burst(p, n, speed, color, life = .7, g = 9) { if (dtS > .021) n = Math.max(3, n >> 1); for (let i = 0; i < n; i++) spark(p, _v2.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.3, 1.3)), color, life * rnd(.6, 1.4), g); }
+const spk = []; let spkHead = 0, spkLive = false; for (let i = 0; i < SPK; i++) spk.push({ p: new THREE.Vector3(0, -99, 0), v: new THREE.Vector3(), t: 1, life: 0, c: new THREE.Color(), g: 9 });
+function spark(p, v, color, life = .6, g = 9) { if (REAL) return REAL.spark(p, v, color, life, g); spkLive = true; const s = spk[spkHead]; spkHead = (spkHead + 1) % SPK; s.p.copy(p); s.v.copy(v); s.t = 0; s.life = life; s.c.set(color); s.g = g; }
+function burst(p, n, speed, color, life = .7, g = 9) { if (dtS > .03) n = Math.max(3, n >> 2); else if (dtS > .021) n = Math.max(3, n >> 1);   /* v54: 느릴수록 불티를 더 줄여 프레임 회복 */ for (let i = 0; i < n; i++) spark(p, _v2.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.3, 1.3)), color, life * rnd(.6, 1.4), g); }
 function updateFX(dt) {
   if (REAL) { sparks.visible = false; return REAL.updateFX(dt); }
   for (const p of puffs) { if (!p.m.visible) continue; p.t += dt; const k = p.t / p.life;
     if (k >= 1) { p.m.visible = false; continue; } p.m.position.y += p.vy * dt; p.m.scale.setScalar(p.size * (.4 + k * 1.1)); p.m.material.opacity = .8 * (1 - k); p.m.material.rotation += p.rot * dt; }
+  if (!spkLive) return; let any = false;   /* v54: 불티가 없으면 버퍼를 안 올려요 */
   for (let i = 0; i < SPK; i++) { const s = spk[i];
-    if (s.t < s.life) { s.t += dt; s.v.y -= s.g * dt; s.p.addScaledVector(s.v, dt); const f = 1 - s.t / s.life;
+    if (s.t < s.life) { any = true; s.t += dt; s.v.y -= s.g * dt; s.p.addScaledVector(s.v, dt); const f = 1 - s.t / s.life;
       spkPos[i * 3] = s.p.x; spkPos[i * 3 + 1] = s.p.y; spkPos[i * 3 + 2] = s.p.z; spkCol[i * 3] = s.c.r * f; spkCol[i * 3 + 1] = s.c.g * f; spkCol[i * 3 + 2] = s.c.b * f; }
     else spkPos[i * 3 + 1] = -999; }
-  spkGeo.attributes.position.needsUpdate = spkGeo.attributes.color.needsUpdate = true;
+  spkGeo.attributes.position.needsUpdate = spkGeo.attributes.color.needsUpdate = true; spkLive = any;
 }
 
 /* ---------- 소리 (코드로 만든 소리, 파일 0개) ---------- */
@@ -1150,7 +1165,7 @@ function updateCave(dt) {
           if (h > bh && h > WATER + 2 && !buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 3 && Math.abs(b.position.z - z) < b.userData.d / 2 + 3)) { bh = h; p = new THREE.Vector3(x, h, z); } } }
       for (let k = 0; k < 30 && !p; k++) { const a = rnd(0, 6.283), r = rnd(14, 22), x = clamp(P.pos.x + Math.cos(a) * r, -140, 140), z = clamp(P.pos.z + Math.sin(a) * r, -140, 140);
         if (!buildings.some((b) => Math.abs(b.position.x - x) < b.userData.w / 2 + 2 && Math.abs(b.position.z - z) < b.userData.d / 2 + 2) && heightAt(x, z) > WATER + .3) p = new THREE.Vector3(x, heightAt(x, z), z); }
-      if (!p) return; const GT = RUINS.makeGate({ R: 6.4, beam: 60, tall: true }), hg = GT.g; hg.position.copy(p); hg.rotation.y = Math.atan2(-p.x, -p.z); crater(_t1.copy(p), 13, 0, false); { const q = ground.geometry.attributes.position, pa = q.array, W = GN + 1; for (let k = 0; k < pa.length; k += 3) { const d = Math.hypot(pa[k] - p.x, pa[k + 2] - p.z); if (d < 19) { const w = 1 - sstep(12, 19, d); pa[k + 1] += (p.y - .1 - pa[k + 1]) * w; } } q.needsUpdate = true; normalsDirty = true; }   /* 문 앞은 평평한 제단 */
+      if (!p) return; const GT = RUINS.makeGate({ R: 6.4, beam: 60, tall: true }), hg = GT.g; hg.position.copy(p); hg.rotation.y = Math.atan2(-p.x, -p.z); crater(_t1.copy(p), 13, 0, false); { const q = ground.geometry.attributes.position, pa = q.array, W = GN + 1; for (let k = 0; k < pa.length; k += 3) { const d = Math.hypot(pa[k] - p.x, pa[k + 2] - p.z); if (d < 19) { const w = 1 - sstep(12, 19, d); pa[k + 1] += (p.y - .1 - pa[k + 1]) * w; } } q.needsUpdate = true; groundFull(); }   /* 문 앞은 평평한 제단 */
       scene.add(hg); CAVE.hole = { g: hg, p, tick: GT.tick }; killTrees(p, 17); impact(2); shake = Math.max(shake, .7); burst(_t1.copy(p).add(_v.set(0, 7, 0)), 140, 22, 0xb08aff, 1.2); say('🌀 산쪽 마법문·동굴 입구가 열렸다 — 보랏빛 기둥·미니맵을 따라 탈출해라!', '#cfb8ff'); }
     CAVE.hole.tick(dt);
     if (Math.hypot(P.pos.x - CAVE.hole.p.x, P.pos.z - CAVE.hole.p.z) < 4.8 && P.pos.y - CAVE.hole.p.y < 13 && !SW.on) caveEnter();
@@ -2608,7 +2623,7 @@ function netEvent(id, a) { if (!Array.isArray(a) || !a.length) return; const gh 
   if (k === 'rs') { applying = true; try { WLOG.length = 0; reset(); } finally { applying = false; } return; } }
 function netMsg(from, d) { const now = performance.now();
   if (d.full) { say('방이 가득 찼어요 (최대 3명)', '#ffc0b0'); LINK.leave(); return; }
-  if (Array.isArray(d.w) && LINK.mode === 'guest') { if (d.first) { const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; clearEnemies(); applying = true; try { WORLD_SEED = (+(d.w[0] || [])[1] || WORLD_SEED) >>> 0; if (CAVE.on) caveExit(false); makeCity(); plantTrees(); } finally { applying = false; } } for (const a of d.w) if (a && a[0] !== 'sd') applyWorld(a, true); normalsDirty = true; CITY.sync(); return; }
+  if (Array.isArray(d.w) && LINK.mode === 'guest') { if (d.first) { const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; clearEnemies(); applying = true; try { WORLD_SEED = (+(d.w[0] || [])[1] || WORLD_SEED) >>> 0; if (CAVE.on) caveExit(false); makeCity(); plantTrees(); } finally { applying = false; } } for (const a of d.w) if (a && a[0] !== 'sd') applyWorld(a, true); groundFull(); CITY.sync(); return; }
   if (Array.isArray(d.e)) { if (LINK.mode === 'host' && !LINK.isRoom) { if (d.to) { LINK.send({ f: from, e: d.e }, true, d.to); if (d.to !== LINK.id) return; } else { const re = d.e.filter((a) => a && !['eh', 'wt', 'ns'].includes(a[0])); if (re.length && ghosts.size > 1) LINK.send({ f: from, e: re }, true, null, from); } } for (const a of d.e.slice(0, 80)) netEvent(d.f || from, a); return; }
   if (Array.isArray(d.p)) ghostState(from, d.p, d.b, now); if (Array.isArray(d.r)) for (const q of d.r) if (Array.isArray(q) && q[0] !== LINK.id) ghostState(q[0] === 'h' ? from : q[0], q[1], q[2], now); if (Array.isArray(d.r) && LINK.mode === 'guest') { const ids = new Set(d.r.map((q) => (q[0] === 'h' ? from : q[0]))); for (const id of [...ghosts.keys()]) if (!ids.has(id) && id !== from) dropGhost(id); }
   if (d.h && LINK.mode === 'guest') followHost(d.h); }
@@ -2782,7 +2797,7 @@ function spaceEnter() { if (SPACE.on) return; if (NET.guest && !applying) { if (
   SPACE.prev = { h: hemi.color.getHex(), g: hemi.groundColor.getHex(), s: sun.color.getHex(), fc: scene.fog.color.getHex(), fn: scene.fog.near, ff: scene.fog.far, bg: scene.background, far: camera.far, x: P.pos.x, z: P.pos.z };
   hemi.color.set(0x8fb0ff); hemi.groundColor.set(0x3a5a9a); sun.color.set(0xfff4e6); scene.fog.color.set(0x02030a); scene.fog.near = 900; scene.fog.far = 9000; scene.background = new THREE.Color(0x010208); camera.far = 3700; camera.updateProjectionMatrix();
   P.pos.copy(SPC.C).setY(SPC.C.y - 40); P.vel.set(0, 26, 0); P.yaw = 0; P.pitch = -.42; P.dash = 0; P.knock = 0; camPos.copy(P.pos).add(_v.set(0, 4, 9)); P.floatT = 0; sfx.whoosh(); say('🌌 우주 — 발밑에 지구가 떠 있다', '#cfe0ff'); }
-function worldFresh() { WLOG.length = 0; const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; normalsDirty = true; makeCity(); plantTrees(); DIS.clear(); prismOff(); CITY.resetSpans(); CITY.placeLamps(); cityN = 115; lostK = 0; }   // 별이 다시 태어나듯 도시도 새로
+function worldFresh() { WLOG.length = 0; const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; groundFull(); makeCity(); plantTrees(); DIS.clear(); prismOff(); CITY.resetSpans(); CITY.placeLamps(); cityN = 115; lostK = 0; }   // 별이 다시 태어나듯 도시도 새로
 function spaceLeave(home) { if (!SPACE.on) return; if (skc.key === 'domain') skillChargeCancel(); domainChargeOff(); SPACE.on = false; clearEnemies(); for (const m of SPC.G.rocks) { const i = buildings.indexOf(m); if (i >= 0) buildings.splice(i, 1); scene.remove(m); } if (SPACE.gate) { scene.remove(SPACE.gate.g); SPACE.gate = null; } if (SPACE.rp) { scene.remove(SPACE.rp.g); reaperPool.push(SPACE.rp); SPACE.rp = null; } SPC.G.g.visible = false; SPC.DU.uN.value = 0;
   const p = SPACE.prev; hemi.color.setHex(p.h); hemi.groundColor.setHex(p.g); sun.color.setHex(p.s); scene.fog.color.setHex(p.fc); scene.fog.near = p.fn; scene.fog.far = p.ff; scene.background = p.bg; camera.far = p.far; camera.updateProjectionMatrix(); SPACE.hid.forEach((o) => (o.visible = true)); chunks.length = 0;
   const dead = SPACE.dead || SPACE.eat; if (dead) { for (const b of SPACE.stash) scene.remove(b); } else SPACE.stash.forEach((b) => { b.visible = true; buildings.push(b); }); boss = SPACE.boss; if (boss) { boss.g.visible = true; $('bossbar').style.display = SPACE.bb; } if (dead) { for (const e of SPACE.foes) scene.remove(e.s, e.h); removeBoss(); worldFresh(); } else for (const e of SPACE.foes) { e.s.visible = e.h.visible = true; enemies.push(e); }
@@ -3494,7 +3509,7 @@ function isCircle(p) { if (!p || p.length < 7) return false; let cx = 0, cy = 0;
 function trySeal(p) { if (REMOTE || !cheatReady() || airH() < 18 || !isCircle(p)) return false; cheat.t = time; const cx = n1(clamp(P.pos.x, -34, 34)), cz = n1(clamp(P.pos.z, -34, 34)), sd = Math.random() * 1e6 | 0; worldEv('g', cx, cz, sd); sealCast(cx, cz, sd, true); return true; }
 const SEAL_R = [0, 20, 46, 74, 104, 128], SEAL_N = [1, 6, 12, 12, 24], hsh = (x) => { const s = Math.sin(x * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 function sealCell(dx, dz, sd) { const r = Math.hypot(dx, dz); if (r >= 128) return null; let i = 0; while (r >= SEAL_R[i + 1]) i++; const n = SEAL_N[i], w = 6.28319 / n, a = (Math.atan2(dz, dx) + 12.566 + i * .2618) % 6.28319, s = Math.floor(a / w), f = a / w - s; return { i, off: hsh(sd % 997 + i * 31 + s * 7) * 4.4 + .2, edge: Math.min(i ? r - SEAL_R[i] : 99, SEAL_R[i + 1] - r, n > 1 ? Math.min(f, 1 - f) * w * r : 99), rad: n > 1 && Math.min(f, 1 - f) * w * r < 9 }; }
-function sealLand(cx, cz, sd, ring) { const p = ground.geometry.attributes.position.array, ca = ground.geometry.attributes.color.array, g = GSTEP * .62; for (let k = 0; k < p.length / 3; k++) { if (baseH[k * 3 + 1] < -.6) continue; const c = sealCell(p[k * 3] - cx, p[k * 3 + 2] - cz, sd); if (!c || (ring !== undefined && c.i !== ring)) continue; if (c.edge < g) { p[k * 3 + 1] = Math.min(p[k * 3 + 1], WATER + .25); for (let q = 0; q < 3; q++) ca[k * 3 + q] *= .3; } else { p[k * 3 + 1] += c.off; for (let q = 0; q < 3; q++) ca[k * 3 + q] *= .8; } } ground.geometry.attributes.position.needsUpdate = ground.geometry.attributes.color.needsUpdate = true; normalsDirty = true; }
+function sealLand(cx, cz, sd, ring) { const p = ground.geometry.attributes.position.array, ca = ground.geometry.attributes.color.array, g = GSTEP * .62; for (let k = 0; k < p.length / 3; k++) { if (baseH[k * 3 + 1] < -.6) continue; const c = sealCell(p[k * 3] - cx, p[k * 3 + 2] - cz, sd); if (!c || (ring !== undefined && c.i !== ring)) continue; if (c.edge < g) { p[k * 3 + 1] = Math.min(p[k * 3 + 1], WATER + .25); for (let q = 0; q < 3; q++) ca[k * 3 + q] *= .3; } else { p[k * 3 + 1] += c.off; for (let q = 0; q < 3; q++) ca[k * 3 + q] *= .8; } } ground.geometry.attributes.position.needsUpdate = ground.geometry.attributes.color.needsUpdate = true; groundFull(); }
 const sealShift = (b, cx, cz, sd) => { const u = b.userData; let o = 9; for (const [x, z] of [[0, 0], [-.45, -.45], [.45, -.45], [-.45, .45], [.45, .45]]) { const c = sealCell(b.position.x + x * u.w - cx, b.position.z + z * u.d - cz, sd); o = Math.min(o, c ? c.off : 0); } b.position.y += o; };
 function sealLines(cx, cz) { const V = [], C = [], D = [], I = [], add = (pts, w, bright) => { for (const up of [0, 1]) { const o = V.length / 3; pts.forEach(([x, z], i) => { const q = pts[Math.min(pts.length - 1, i + 1)], r = pts[Math.max(0, i - 1)], dx = q[0] - r[0], dz = q[1] - r[1], l = Math.hypot(dx, dz) || 1, X = cx + x, Z = cz + z, y = Math.max(heightAt(X, Z), WATER) + .35, d = Math.hypot(x, z); if (up) V.push(X, y - .4, Z, X, y + 7 * bright, Z); else V.push(X - dz / l * w, y, Z + dx / l * w, X + dz / l * w, y, Z - dx / l * w); C.push(up ? .5 * bright : bright, up ? 0 : bright); D.push(d, d); if (i) I.push(o + i * 2 - 2, o + i * 2 - 1, o + i * 2, o + i * 2 - 1, o + i * 2 + 1, o + i * 2); }); } };
   const seg = (a, b) => { const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.2)), L = []; for (let i = 0; i <= n; i++) L.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); return L; }, pol = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
@@ -4168,7 +4183,7 @@ let sealFlash = null;
 function reset() { if (NET.guest && !applying) { P.hp = 100; P.down = 0; hudHp(); P.pos.set(SPAWN.x, 3, SPAWN.z); return; } WLOG.length = 0; if (NET.host) NET.ev('rs');
   if (SPACE.on) { SPACE.boss = null; spaceLeave(false); } if (CAVE.on) caveExit(false); KW.on = false; if (KW.gate) { scene.remove(KW.gate.g); KW.gate = null; } CAVE.pitSaid = 0;   // 동굴·개미왕 세계에서 쓰러져도 깨끗이 처음으로
   chunks.length = 0; puffs.forEach((p) => (p.m.visible = false)); clearEnemies();
-  { const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; normalsDirty = true; }
+  { const g = ground.geometry; g.attributes.position.array.set(baseH); g.attributes.color.array.set(baseC); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; groundFull(); }
   removeBoss(); bossAuto = 0; setDay(); if (TINY.on) setTiny(false); STAGE.on = true; STAGE.world = 1; STAGE.caves = 0; STAGE.phase = 'legion'; STAGE.letters = 0; clearPursuers(); endStealth(); STAGE.stealthCd = 0; if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; } P.hp = 100; P.down = 0; hudHp(); makeCity(); plantTrees(); spawnRivals(5); QUEST.resetKey(); P.pos.set(SPAWN.x, 3, SPAWN.z); P.yaw = SPAWN.yaw; P.vel.set(0, 0, 0); P.knock = 0; ACT.clear(); DIS.clear(); prismOff(); cheat.t = -99; CITY.resetSpans(); CITY.placeLamps(); for (const p of trailPts) p.copy(P.pos);
 }
 let domainAmt = 0, menuT = 0, introT = 0; const _mc = new THREE.Vector3(), _mp = new THREE.Vector3(), _mq = new THREE.Quaternion();
@@ -4197,7 +4212,7 @@ function resize() { const w = innerWidth, h = innerHeight; if (w === rzW && h ==
   const sameSize = w === rzW && h === rzH; rzW = w; rzH = h; rzPr = pr; renderer.setSize(w, h, false);
   if (composer._pixelRatio !== pr) composer.setPixelRatio(pr);   /* 후처리 버퍼 해상도도 같이 낮춰야 실제로 가벼워져요 (예전엔 렌더러만 낮춰졌어요) */
   if (!sameSize) composer.setSize(w, h);
-  fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / 3, h / 3); camera.aspect = w / h; const asp = w / h; fovBase = asp < .7 ? 84 : asp < 1.1 ? 78 : h < 560 ? 76 : 70; camK = asp < .7 ? 1.28 : asp < 1.1 ? 1.15 : h < 560 ? 1.12 : 1; camera.updateProjectionMatrix(); if (fx.width !== w) fx.width = w; if (fx.height !== h) fx.height = h; }
+  fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr)); bloom.resolution.set(w / (isTouch ? 4 : 3), h / (isTouch ? 4 : 3));   /* v54: 폰 빛번짐 버퍼 축소 */ camera.aspect = w / h; const asp = w / h; fovBase = asp < .7 ? 84 : asp < 1.1 ? 78 : h < 560 ? 76 : 70; camK = asp < .7 ? 1.28 : asp < 1.1 ? 1.15 : h < 560 ? 1.12 : 1; camera.updateProjectionMatrix(); if (fx.width !== w) fx.width = w; if (fx.height !== h) fx.height = h; }
 toon.uniforms.uRuin = { value: 0 }; toon.material.uniforms.uRuin = toon.uniforms.uRuin; toon.material.fragmentShader = toon.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;uniform float uRuin;').replace('gl_FragColor=vec4(o,c.a);', '{float rl=dot(o,vec3(.3,.59,.11));vec3 rg=mix(vec3(rl),o,.50)*vec3(1.05,.93,.80)+vec3(.012,.008,.004);rg=mix(rg,o,smoothstep(.12,.45,o.r-o.b));o=mix(o,rg*(1.-.22*dot(vUv-.5,vUv-.5)*2.),uRuin*.85);}\ngl_FragColor=vec4(o,c.a);'); toon.material.needsUpdate = true;   /* 폐허가 될수록 색이 바래고 매캐해져요 */
 addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(resize, 120); }); resize(); makeCity(); plantTrees(); spawnRivals(5);   /* 주소창이 오르내릴 때 리사이즈가 몰려도 한 번만 버퍼를 다시 잡아요 */
 
@@ -4240,6 +4255,8 @@ function drawShatter(dt) {
 const clock = new THREE.Clock(); let time = 0, fpsAcc = 0, fpsN = 0, qDown = 0, qUp = 0, qClock = 0, qLast = -99;   /* 자동 품질 히스테리시스: 연속 판정 + 쿨다운으로 해상도가 오르내리지 않게 */
 let shF = 0; const camPos = new THREE.Vector3(0, 6, 10), F = new THREE.Vector3(), Rt = new THREE.Vector3(), MV = new THREE.Vector3(), BACK = new THREE.Vector3(), LOOKE = new THREE.Euler(0, 0, 0, 'YXZ');
 const btnEls = Object.fromEntries([...document.querySelectorAll('#wheel button i')].map((i) => [i.parentElement.dataset.k, i])); const skmI = $('skm').querySelector('i');
+const cutI = $('cutb')?.querySelector('i'), barI = $('barb')?.querySelector('i');
+const setCd = (el, v) => { if (!el) return; const t = v.toFixed(3); if (el._cd !== t) { el._cd = t; el.style.setProperty('--cd', t); } };   /* v54: 쿨다운 DOM은 바뀔 때만 갱신 */
 function tick() {
   requestAnimationFrame(tick);
   const raw0 = Math.min(clock.getDelta(), .05); dtS = Math.abs(raw0 - dtS) < .012 ? dtS + (raw0 - dtS) * .2 : raw0; const raw = dtS; let dt = raw;   /* 프레임 간격의 작은 흔들림을 고르게 펴서 움직임이 덜덜거리지 않게 */
@@ -4249,7 +4266,7 @@ function tick() {
     foeNear = fps < 38 ? 14 : fps > 57 ? 24 : foeNear;
     if (REAL && started && fps < 24) { REAL.slow = (REAL.slow || 0) + 1; if (REAL.slow === 14) say('🐢 화면이 느리면 ⚙️ 설정에서 🎬 실사풍을 눌러 꺼 보세요', '#ffe0a0'); } else if (REAL && REAL.slow < 14) REAL.slow = 0;
     if (CFG.q !== 'auto') { qDown = qUp = 0; }
-    else if (fps < 45) { qUp = 0; qDown++; if ((fps < 30 || qDown >= 2) && qClock - qLast > 3) { qDown = 0; qLast = qClock;
+    else if (fps < 45) { qUp = 0; qDown++; if ((fps < 38 && qStage === 0) || ((fps < 30 || qDown >= 2) && qClock - qLast > 3)) { qDown = 0; qLast = qClock;   /* v54: 스킬 순간 급락하면 흐려지지 않는 1단계(빛번짐 끔)부터 바로 */
       if (qStage === 0) { qStage = 1; bloom.enabled = false; shDiv = 3; }   /* 1단계: 빛 번짐 끄기+그림자 덜 그리기 — 화면은 안 흐려져요 */
       else if (pr > 1.02) { qStage = 2; pr = Math.max(1, pr - .1); renderer.setPixelRatio(pr); resize(); }   /* 2단계: 해상도는 1.0까지만 (그 아래는 흐려서 안 내려요) */
       else if (qStage < 3) { qStage = 3; shDiv = 4; foeNear = 10; } } }   /* 3단계: 그림자·먼 적 표시를 더 줄여 속도 확보 */
@@ -4261,10 +4278,10 @@ function tick() {
   if (slowmo > 0) { slowmo -= raw; dt *= .3; }
   if (hitstop > 0) { hitstop -= raw; dt *= .02; }
   time += dt; for (const k in cd) cd[k] = Math.max(0, cd[k] - raw);
-  for (const s of SKILLS) btnEls[s.key] && btnEls[s.key].style.setProperty('--cd', (cd[s.key] / (domainOn ? s.cd * .3 : s.cd)).toFixed(3));
-  { const ci = $('cutb') && $('cutb').querySelector('i'); if (ci) ci.style.setProperty('--cd', Math.max(cutCd / CUT_CD, 0).toFixed(3)); cutCd = Math.max(0, cutCd - raw); if (cutHold && cutCd <= 0) quickCut(null); }
-  { const bi = $('barb') && $('barb').querySelector('i'); if (bi) bi.style.setProperty('--cd', (cd.barrier / (domainOn ? SK.barrier.cd * .3 : SK.barrier.cd)).toFixed(3)); }
-  { const s = SK[curSkill]; skmI.style.setProperty('--cd', (cd[curSkill] / (domainOn ? s.cd * .3 : s.cd)).toFixed(3)); }
+  for (const s of SKILLS) setCd(btnEls[s.key], cd[s.key] / (domainOn ? s.cd * .3 : s.cd));
+  { setCd(cutI, Math.max(cutCd / CUT_CD, 0)); cutCd = Math.max(0, cutCd - raw); if (cutHold && cutCd <= 0) quickCut(null); }
+  setCd(barI, cd.barrier / (domainOn ? SK.barrier.cd * .3 : SK.barrier.cd));
+  { const s = SK[curSkill]; setCd(skmI, cd[curSkill] / (domainOn ? s.cd * .3 : s.cd)); }
 
   // 이동
   F.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); Rt.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); MV.set(0, 0, 0);
@@ -4337,7 +4354,7 @@ function tick() {
   for (let i = spells.length - 1; i >= 0; i--) if (!spells[i].update.call(spells[i], dt)) spells.splice(i, 1);
   darkK += (darkTarget - darkK) * Math.min(1, raw * 3); { const L = LIGHT_K(); hemi.intensity = 1.15 * (1 - .6 * darkK) * L[0]; sun.intensity = 2.2 * (1 - .7 * darkK) * L[1]; }   /* 밤·동굴 밝기가 매 프레임 낮 밝기로 덮이던 문제 수정 */
   updateChunks(dt); updateFX(dt); updateCracks(dt); updateGlows(dt); updateDecoy(dt); updateWarp(dt); updateClimb(dt); updateSwarm(dt); updateArmy(dt); updateCave(dt); updateFoeLod(raw); updateKingWorld(dt); updateSpace(dt); updateFinal(dt); updateHorde(dt); tickBoneHands(dt); updateFlow(raw); if (!talking) updateEnemies(dt, time); updateTrail();
-  if (normalsDirty) { ground.geometry.computeVertexNormals(); normalsDirty = false; }   // 프레임당 한 번만
+  fixNormals();   /* v54: 파인 부분만 법선 재계산 (프레임당 한 번) */
   if (P.vel.length() > 30 && Math.random() < .3) puff(_t1.copy(P.pos).setY(Math.max(heightAt(P.pos.x, P.pos.z) + .5, P.pos.y)), 3, 0xb8bcc4, 1.2);
   { const sp = P.vel.length(), fast = !CAVE.on && !TINY.on; ACT.tick(dt, raw, { vel: P.vel, speed: TINY.on ? sp * .5 : sp, dash: P.dash, cave: CAVE.on, night: TINY.night, floor: fxGround, stop: hitstop > 0, spark: (p, v) => spark(p, v, Math.random() < .6 ? 0xffa050 : 0xffe0a0, .45, 8) }); flightFx(raw, sp, fast); }
   drawOverlay(raw, P.dash > 0 ? .55 : 0); drawShatter(raw); drawComics(raw); drawSlash();

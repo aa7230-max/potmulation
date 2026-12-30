@@ -1011,7 +1011,7 @@ function updateAntKing(B, dt) { const g = B.g, U = g.userData, A = B.ak, gp = g.
     else if (d > 30 && r < .75 && Math.abs(dy) < .5) bossDo('charge');
     else bossDo('spit'); }
   else if (A.atkT <= 0) A.atkT = .8; }
-function stageBossDown(kind) { if (CAVE.on || kind === 'antking' || NET.guest) return; STAGE.on = true;   // 🌅아침 보스 → 🌙밤 여우 → 🌀산쪽 마법문+군사 30명 추격
+function stageBossDown(kind) { if (CAVE.on || kind === 'antking' || NET.guest) return; const dk=STAGE.world+':'+kind; if (STAGE.downKey===dk) return; STAGE.downKey=dk; /* 같은 보스 중복 소환 방지 */ STAGE.on = true;   // 🌅아침 보스 → 🌙밤 여우 → 🌀산쪽 마법문+군사 30명 추격
   if (kind !== 'fox') { if (STAGE.phase !== 'boss') return; STAGE.on = true; STAGE.phase = 'fox'; setNight();
     say('🌙 보스를 깼다 — 밤이 됐다! 어둠 속에서 여우가 온다', '#cfe0ff');
     const goFox = () => { if (STAGE.phase !== 'fox' || CAVE.on) return; if (boss) { setTimeout(goFox, 2000); return; } summonBoss(Date.now(), 'fox'); say('🦊 여우를 깨면 산쪽에 마법문이 열린다', '#ffb070'); };
@@ -1020,7 +1020,7 @@ function stageBossDown(kind) { if (CAVE.on || kind === 'antking' || NET.guest) r
   say('🌀 여우를 깼다 — 산쪽에 마법문이 열렸다! 나를 닮은 마법군사 30명이 잡으러 온다, 산쪽 동굴로 탈출해라', '#ff9a9a');
   setTimeout(() => { if (STAGE.phase === 'horde' && !CAVE.on) spawnHorde(); }, 1200); }
 function stageCaveClear() { if (STAGE.world === 2 && !FIN.done) { STAGE.caves++; finalEnter(); return; }   // 🐜 2스테이지 개미군단까지 깨면 마지막 영역해제 해골과 우주에서 싸워요
-  STAGE.caves++; STAGE.world++; STAGE.phase = 'legion'; waveT = -9; setDay(); impact(3);   // ✨ 클리어 → 다음 스테이지 아침
+  STAGE.caves++; STAGE.world++; STAGE.phase = 'legion'; STAGE.downKey=null; waveT = -9; setDay(); impact(3);   // ✨ 클리어 → 다음 스테이지 아침
   if (CAVE.hole) { scene.remove(CAVE.hole.g); CAVE.hole = null; }
   P.pos.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + 2, SPAWN.z); P.yaw = SPAWN.yaw; P.vel.set(0, 0, 0); P.hp = Math.min(100, P.hp + 50); hudHp();
   say(`✨ 스테이지 클리어! 다음 ${STAGE.world}스테이지 아침 🌅 — 군단을 깨면 ${stageBossName()}이 온다`, '#ffe08a'); try { LS.set('pots_stage_clear', '1'); } catch (_) {}
@@ -1388,7 +1388,7 @@ function clashBoltsLine(o, dir, len, R) { if (KW.on) armyLine(o, dir, len, R); f
   for (const e of enemies) { if (!e.cast || e.cast.fired) continue; const rel = _v.copy(e.cast.circ.position).sub(o), al = rel.dot(dir); if (al > 0 && al < len && rel.addScaledVector(dir, -al).length() < R + 2) cancelCast(e, true); }
   for (const c of [...bossCasts]) { const rel = _v.copy(c.from).sub(o), al = rel.dot(dir); if (al > 0 && al < len + 40 && rel.addScaledVector(dir, -al).length() < R + 16) c.cancel(); } }
 function updateEnemies(dt, t) {
-  if (!enemies.length && !boss && !CAVE.on && STAGE.phase === 'legion' && started && !NET.guest) { waveT += dt; if (waveT > 1.2) { waveT = 0; STAGE.phase = 'boss'; say(`🌅 아침의 군단을 모두 쓰러뜨렸다… ${STAGE.world}스테이지 보스 ${stageBossName()}이 온다`, '#ffb070'); summonBoss(Date.now(), stageBossKind()); } }
+  if (!enemies.length && !boss && !domainOn && !CAVE.on && STAGE.phase === 'legion' && started && !NET.guest) { waveT += dt; if (waveT > 1.2) { waveT = 0; STAGE.phase = 'boss'; say(`🌅 아침의 군단을 모두 쓰러뜨렸다… ${STAGE.world}스테이지 보스 ${stageBossName()}이 온다`, '#ffb070'); summonBoss(Date.now(), stageBossKind()); } }
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i]; if (e.pup) { updatePuppet(e, dt, t); continue; }
     if (e.fly) {   // 날아가는 중: 건물·땅에 부딪혀 지형을 부숴요

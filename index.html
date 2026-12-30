@@ -141,7 +141,7 @@ body.fs #minimap{opacity:.68}
 <div id="stick"><div id="knob"></div></div>
 <div id="sk"></div>
 <div id="start"><div class="in"><p class="ey">잿빛 교단이 하늘에 금을 냈다</p><h1>팟뮤레이션</h1><p class="ld">너는 이 도시에 남은 마지막 마법사. 빌딩 숲을 날고, 베고, 무너뜨리며 하늘이 다시 닫힐 때까지 하루하루를 버텨라.</p>
-<div class="bt"><button class="mode" data-mode="integrated">모험 시작</button><button class="mode sub" data-mode="friend">친구와 같이 하기</button><button class="mode sub" id="fsstart" title="주소창 없이 전체화면으로 보기">⛶ 전체화면</button></div></div></div>
+<div id="startrank" style="margin:10px auto;line-height:1.6;font-size:14px"></div><div class="bt"><button class="mode" data-mode="integrated">모험 시작</button><button class="mode sub" data-mode="friend">친구와 같이 하기</button><button class="mode sub" id="fsstart" title="주소창 없이 전체화면으로 보기">⛶ 전체화면</button></div></div></div>
 <div id="story"><div id="stt"></div><div id="stl"></div><div id="stp"></div><small>탭해서 계속</small></div><div id="goal"></div><div id="nova" style="position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3;transition:background .4s"></div>
 <div id="setp"><b>⚙️ 설정</b>
 <button id="setinv">👥 친구 초대하기</button><button id="setapp">📲 친구에게 앱 링크 보내기</button>
@@ -181,5 +181,5 @@ function toggle(){if(!document.documentElement.requestFullscreen&&!document.docu
 btns.forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();toggle()})});
 document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);sync()})();
 </script>
-</body>
+<script>(function(){try{var a=JSON.parse(localStorage.getItem('pots_rank')||'[]');a.sort(function(x,y){return x.t-y.t});var el=document.getElementById('startrank');if(el)el.innerHTML='<b>🏆 랭킹</b><br>'+(a.length?a.slice(0,5).map(function(r,i){return (i+1)+'위 '+String(r.n).replace(/[<>&]/g,'')+' · '+Math.floor(r.t/60)+'분 '+(r.t%60)+'초'}).join('<br>'):'아직 기록이 없어요')+'<br><small>게임을 다 깨면 이름을 올릴 수 있어요</small>'}catch(e){}})();</script></body>
 </html>

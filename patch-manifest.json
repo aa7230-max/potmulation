@@ -1,6 +1,6 @@
 {
- "v": "1798554206",
- "note": "v55: 가로모드 오른쪽 스킬 버튼을 바닥에서 18px 올려 움직이기 편하게",
+ "v": "1798612063",
+ "note": "v56: 첫 화면 랭킹 + 영역해제 풀차지 보스 중복 소환 방지",
  "files": {
   ".nojekyll": {
    "bytes": 0,
@@ -31,16 +31,16 @@
    "sha256": "8b52d03f03154c2d"
   },
   "game.js": {
-   "bytes": 665680,
-   "sha256": "c0e6b8894f2b1b80"
+   "bytes": 665835,
+   "sha256": "f7f5d9ea841464e7"
   },
   "hand_worker.js": {
    "bytes": 2237,
    "sha256": "4757aade5d889364"
   },
   "index.html": {
-   "bytes": 28047,
-   "sha256": "2a850f6ed8e9d998"
+   "bytes": 28621,
+   "sha256": "57fa41dc48df204e"
   },
   "lab/hand-magnet/index.html": {
    "bytes": 21866,
